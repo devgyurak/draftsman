@@ -322,3 +322,34 @@ def test_only_its_own_entries_are_removed(tmp_path, monkeypatch):
         assert draw.main([str(src), "--work", str(tmp_path / "w")]) == 0
     assert all((d / n / "keep.txt").read_text() == n for n in others)
     assert (d / "top.txt").exists()
+
+
+def test_an_existence_check_that_is_not_recorded_turns_reuse_off(tmp_path, drawer, monkeypatch):
+    """A way of checking a path that does not reach os.stat (os.path's in C on Windows,
+    pathlib's on Python 3.10 before its accessor was wrapped) would leave the record
+    without it: the extraction is not kept."""
+    from draftsman import cache
+    src = shop(tmp_path)
+    monkeypatch.setattr(cache, "_EXISTENCE_CHECKS", [*cache._EXISTENCE_CHECKS, lambda p: False])
+    drawer(src, "OrderService")
+    assert not drawer(src, "OrderService")[1]
+    monkeypatch.undo()
+    with cache.recording() as rec:
+        assert rec.complete
+    drawer(src, "OrderService")
+    drawer.unchanged(src, "OrderService")
+
+
+def test_the_record_covers_existence_checks(tmp_path):
+    """Path.exists, Path.is_file and os.path's checks of a path the extraction does not
+    list are recorded, on every Python the project runs on (3.10's pathlib took os.stat
+    when imported)."""
+    import pathlib
+    from draftsman import cache
+    target = tmp_path / "above" / "__init__.py"
+    with cache.recording() as rec:
+        pathlib.Path(target).exists()
+        pathlib.Path(target.with_name("x.props")).is_file()
+        os.path.isfile(target.with_name("y"))
+    assert rec.complete
+    assert {str(target), str(target.with_name("x.props")), str(target.with_name("y"))} <= set(rec)

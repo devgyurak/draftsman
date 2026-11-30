@@ -82,6 +82,15 @@ Notes for anyone with `view.json` files written against a development build:
   focus diagram draws those that touch the focus; results measured with 0.3.0 (the
   benchmark's two rounds among them) are not comparable with 0.4.0 ones on what bodies
   relate.
+- **The extraction cache records existence checks on every Python, or keeps nothing**
+  (#6, 0.12.1). On Python 3.10 pathlib took `os.stat` when it was imported, so
+  `Path.exists()` and `Path.is_file()` bypassed the record: an `__init__.py` or a
+  `Directory.Build.props` appearing above the root went unseen, and the old diagram was
+  reused. Its accessor is now wrapped too, and each extraction first checks that every
+  way the extractor asks whether a path exists (pathlib's, `os.path`'s) is recorded;
+  where one is not (`os.path`'s in C on Windows from Python 3.12), the extraction is not
+  kept, so nothing is reused rather than something stale. The cache's tests pass on
+  Python 3.10 to 3.14.
 - **The extraction cache removes only its own entries** (#6, 0.12.1). 0.12.0 evicted
   every folder of the cache directory but the newest two, so a `DRAFTSMAN_CACHE` given
   with other contents (`~/.cache`) lost them. An entry is now a folder named by 32 hex

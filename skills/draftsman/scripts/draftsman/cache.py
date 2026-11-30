@@ -19,6 +19,11 @@ all of that is unchanged:
   code and of the Python installation are left out: the code's hash and the versions
   stand for them.
 
+The record is checked when it starts: each way the extractor checks whether a path
+exists (pathlib's and os.path's) must reach the wrapped os.stat. Where one does not (an
+implementation in C, as os.path's on Windows from Python 3.12), the extraction is not
+kept, so nothing is reused rather than something stale.
+
 A hit loads the kept ir.json, the one the extraction wrote, so the output is the same.
 DRAFTSMAN_CACHE sets the directory (default: draftsman-cache-<uid> in the system's
 temporary directory); `off` turns reuse off. A directory that is not the user's, or
@@ -33,6 +38,7 @@ import contextlib
 import hashlib
 import json
 import os
+import pathlib
 import re
 import shutil
 import site
@@ -51,10 +57,21 @@ _CODE_DIRS = (SKILL / "scripts" / "draftsman", SKILL / "queries", SKILL / "confi
               SKILL / "scripts" / "extract.py")
 
 _real_stat, _real_lstat = os.stat, os.lstat
-_recording: Optional[dict[str, set[str]]] = None   # path -> {"open", "list", "stat"}
+_recording: Optional["Record"] = None
 _hooked = False
 MARKER = "draftsman-cache-entry"
 _ENTRY_NAME = re.compile(r"[0-9a-f]{32}")
+# how the extractor asks whether a path exists; recording() checks each reaches os.stat
+# (each takes the path as a string)
+_EXISTENCE_CHECKS = [lambda p: pathlib.Path(p).exists(), lambda p: pathlib.Path(p).is_file(),
+                     lambda p: pathlib.Path(p).is_dir(), os.path.exists, os.path.isfile,
+                     os.path.isdir, os.path.lexists]
+
+
+class Record(dict):
+    """path -> {"open", "list", "stat"}; ``complete`` is false when a way of checking that
+    a path exists was found not to be recorded."""
+    complete = True
 
 
 def directory() -> Optional[Path]:
@@ -154,23 +171,49 @@ def _clear_caches() -> None:
                     obj.cache_clear()
 
 
+def _checks_reach_stat(rec: "Record") -> bool:
+    """Whether every existence check of _EXISTENCE_CHECKS is recorded, tried on a path
+    that does not exist."""
+    probe = os.path.join(tempfile.gettempdir(), f".draftsman-probe-{os.getpid()}-{id(rec)}")
+    ok = True
+    for check in _EXISTENCE_CHECKS:
+        rec.pop(probe, None)
+        try:
+            check(probe)
+        except OSError:
+            pass
+        ok = ok and probe in rec
+    rec.pop(probe, None)
+    return ok
+
+
 @contextlib.contextmanager
-def recording() -> Iterator[dict[str, set[str]]]:
+def recording() -> Iterator["Record"]:
     """Record every file opened for reading, directory listed and path stat'ed while the
-    block runs (an audit hook, and os.stat and os.lstat wrapped)."""
+    block runs (an audit hook, and os.stat and os.lstat wrapped; on Python 3.10 also
+    pathlib's accessor, which took os.stat when it was imported)."""
     global _recording, _hooked
     if not _hooked:
         sys.addaudithook(_audit)
         _hooked = True
     _clear_caches()
-    rec: dict[str, set[str]] = {}
+    rec = Record()
+    accessor = getattr(pathlib, "_NormalAccessor", None)
+    saved = {n: accessor.__dict__[n] for n in ("stat", "lstat")
+             if accessor is not None and n in accessor.__dict__}
     os.stat, os.lstat = _stat, _lstat
+    for n, f in (("stat", _stat), ("lstat", _lstat)):
+        if n in saved:
+            setattr(accessor, n, staticmethod(f))
     _recording = rec
     try:
+        rec.complete = _checks_reach_stat(rec)
         yield rec
     finally:
         _recording = None
         os.stat, os.lstat = _real_stat, _real_lstat
+        for n, f in saved.items():
+            setattr(accessor, n, f)
 
 
 def _outside_the_record(path: str) -> bool:
@@ -201,7 +244,10 @@ def _state(path: str, kinds) -> list:
     return ["file", s.st_size, s.st_mtime_ns]
 
 
-def manifest(rec: dict[str, set[str]]) -> dict[str, list]:
+def manifest(rec: "Record") -> Optional[dict[str, list]]:
+    """The states of what was read, or None when the record is not complete."""
+    if not getattr(rec, "complete", True):
+        return None
     return {p: _state(p, kinds) for p, kinds in sorted(rec.items()) if not _outside_the_record(p)}
 
 
