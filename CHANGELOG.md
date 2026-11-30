@@ -7,6 +7,10 @@ Notes for anyone with `view.json` files written against a development build:
 - **0.3.0**: the entries below on nested types and annotations change the default
   focus diagram and the relations in `ir.json`; results measured with 0.2.0 (the
   benchmark's runs among them) are not comparable with 0.3.0 ones.
+- **0.11.2**: only C#'s aliases change (#11, cases 69-72, below): an alias of a
+  namespace that holds no type itself, a base written as an alias of a generic type, and
+  `global::` past type arguments and into a base's nested types. None of the 14 e2e
+  repositories writes these forms: their `ir.json` is the same as 0.11.1's.
 - **0.11.1**: only C#'s names written with `::` and its aliases' targets change (#11,
   cases 64-68, below): eShop gains 13 base relations (its generated gRPC classes' bases
   written `pb::IMessage<X>`) and 20 body relations (26 names after `global::` in that
