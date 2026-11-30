@@ -23,9 +23,9 @@ warns and gives the command that draws from the repository's root; it never wide
 scope by itself.
 
 Drawing again from the same sources reuses the earlier call's extraction when nothing it
-depends on changed (the files, their sizes and modification times, the options, the
-extractor's code; draftsman/cache.py): the report says so in one line, and the output is
-the same. DRAFTSMAN_CACHE=off extracts every time.
+depends on changed (every file and directory it read, inside the root or not, the
+options, the extractor's code; draftsman/cache.py): the report says so in one line, and
+the output is the same. DRAFTSMAN_CACHE=off extracts every time.
 
 Exit codes: 0 drawn; 1 bad input, a view error or invalid Mermaid; 2 a missing
 dependency or a grammar the language pack could not download; 3 not drawn, the scope has more than --max-types types (the report says how
@@ -143,12 +143,9 @@ def main(argv: list[str] | None = None) -> int:
         if unknown:
             return fail(f"unknown --lang {', '.join(unknown)}; one of {', '.join(LANGUAGES)}")
         langs = set(args.lang or LANGUAGES)
-        files = discover(args.path.resolve(), langs, excludes)
-        if not files:
-            return fail(f"no source files for {', '.join(sorted(langs))} under {args.path}")
         ir_path = work / "ir.json"
         try:
-            key = cache.key(args.path, langs, excludes, args.wrappers, files)
+            key = cache.key(args.path, langs, excludes, args.wrappers)
         except OSError:
             key = None
         kept = cache.lookup(key) if key else None
@@ -160,13 +157,20 @@ def main(argv: list[str] | None = None) -> int:
             except (OSError, ValueError, KeyError):
                 reused = False
         if not reused:
-            try:
-                ir = extract(args.path, langs, excludes, args.wrappers, files)
-            except GrammarUnavailable as e:
-                return fail(f"{e}. {e.HELP}", code=2)
+            # what the extraction reads, the sources' list among it, decides whether a
+            # later call may reuse it
+            with cache.recording() as read:
+                files = discover(args.path.resolve(), langs, excludes)
+                if not files:
+                    return fail(f"no source files for {', '.join(sorted(langs))} under {args.path}")
+                try:
+                    ir = extract(args.path, langs, excludes, args.wrappers, files)
+                except GrammarUnavailable as e:
+                    return fail(f"{e}. {e.HELP}", code=2)
+                kept_read = cache.manifest(read)
             ir.dump(ir_path)
             if key:
-                cache.store(key, ir_path)
+                cache.store(key, ir_path, kept_read)
 
     try:
         view = View.from_dict(data)

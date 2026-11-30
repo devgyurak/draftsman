@@ -2,40 +2,77 @@
 
 A model that draws again (fewer members, another view) often passes the source path
 again instead of the ir.json the report names, and extracting a large repository again
-takes seconds. The extraction is kept under a key of everything it depends on:
+takes seconds. An extraction is kept with what it was made from, and reused only while
+all of that is unchanged:
 
 - the code: the extractor's sources, queries and config, and the versions of
   tree-sitter and its language pack;
 - the options: the path as written (ir.json records it) and resolved, the languages,
   the excludes and the wrapper files with their contents;
-- the sources: every file the extraction reads, with its size and modification time.
+- everything the extraction read, recorded while it ran (``recording``): each file it
+  opened (size and modification time, or that it was missing), each directory it listed
+  (the names in it), each path whose existence or kind it checked. That covers what a
+  language reads beside its sources, above the root and outside it (a C# project's
+  .csproj, its Directory.Build.props and the projects it references, a TypeScript
+  workspace's package.json, Python's __init__.py above the root, Kotlin's build
+  scripts), and any read added later, without a list to keep up to date. Files of the
+  code and of the Python installation are left out: the code's hash and the versions
+  stand for them.
 
-Any change gives another key, so a changed file is extracted again. A hit loads the kept
-ir.json, which is the ir.json the extraction wrote (the output is the same as drawing
-from it). DRAFTSMAN_CACHE sets the directory (default: draftsman-cache in the system's
-temporary directory); `off` turns reuse off. The newest KEEP entries are kept.
+A hit loads the kept ir.json, the one the extraction wrote, so the output is the same.
+DRAFTSMAN_CACHE sets the directory (default: draftsman-cache-<uid> in the system's
+temporary directory); `off` turns reuse off. A directory that is not the user's, or
+that others can write to, is not used. The newest KEEP entries are kept.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
 import shutil
+import site
+import stat as st
+import sys
 import tempfile
 from importlib import metadata
 from pathlib import Path
-from typing import Optional
+from typing import Iterator, Optional
 
 SKILL = Path(__file__).resolve().parents[2]
-KEEP = 4
+# a Netty entry is some 32 MB: two cover drawing one sub-path and then the root
+KEEP = 2
+# what _code hashes (the other scripts, render.py and draw.py, draw no fact)
+_CODE_DIRS = (SKILL / "scripts" / "draftsman", SKILL / "queries", SKILL / "config",
+              SKILL / "scripts" / "extract.py")
+
+_real_stat, _real_lstat = os.stat, os.lstat
+_recording: Optional[dict[str, set[str]]] = None   # path -> {"open", "list", "stat"}
+_hooked = False
 
 
 def directory() -> Optional[Path]:
     value = os.environ.get("DRAFTSMAN_CACHE", "")
     if value.lower() in ("off", "0", "no", "false"):
         return None
-    return Path(value) if value else Path(tempfile.gettempdir()) / "draftsman-cache"
+    if value:
+        return Path(value)
+    uid = os.getuid() if hasattr(os, "getuid") else ""
+    return Path(tempfile.gettempdir()) / f"draftsman-cache-{uid}".rstrip("-")
+
+
+def _usable(d: Path) -> bool:
+    """The user's own directory, which no one else can write to (not a shared /tmp)."""
+    try:
+        s = _real_stat(d)
+    except OSError:
+        return False
+    if not st.S_ISDIR(s.st_mode):
+        return False
+    if hasattr(os, "getuid") and (s.st_uid != os.getuid() or s.st_mode & 0o022):
+        return False
+    return True
 
 
 def _code() -> str:
@@ -54,42 +91,156 @@ def _code() -> str:
     return h.hexdigest()
 
 
-def key(path: Path, langs: set[str], excludes: list[str], wrappers: list[Path],
-        files: list[tuple[Path, str]]) -> str:
+def key(path: Path, langs: set[str], excludes: list[str], wrappers: list[Path]) -> str:
+    """The entry an extraction with these options is kept under; whether it is still
+    valid is checked against what it read (``lookup``)."""
     h = hashlib.sha256(_code().encode())
     h.update(json.dumps([str(path), str(path.resolve()), sorted(langs), list(excludes)]).encode())
     for w in wrappers:
         h.update(str(Path(w).resolve()).encode() + b"\0" + Path(w).read_bytes() + b"\0")
-    for f, rel in files:
-        st = f.stat()
-        h.update(f"{rel}\0{st.st_size}\0{st.st_mtime_ns}\n".encode())
     return h.hexdigest()[:32]
 
 
-def lookup(k: str) -> Optional[Path]:
-    """The kept ir.json of key ``k``, or None."""
-    d = directory()
-    if d is None:
-        return None
-    ir = d / k / "ir.json"
-    if not ir.is_file():
-        return None
+# ------------------------------------------------------------------ recording
+
+def _note(path, kind: str) -> None:
+    rec = _recording
+    if rec is None or isinstance(path, int) or path is None:
+        return
     try:
-        os.utime(d / k)          # newest first when evicting
+        p = os.fsdecode(os.fspath(path))
+    except TypeError:
+        return
+    rec.setdefault(os.path.abspath(p), set()).add(kind)
+
+
+def _audit(event: str, args) -> None:
+    if _recording is None:
+        return
+    if event == "open":
+        path, mode, flags = args
+        if isinstance(mode, str) and any(c in mode for c in "wax+"):
+            return
+        if mode is None and isinstance(flags, int) and flags & (os.O_WRONLY | os.O_RDWR):
+            return
+        _note(path, "open")
+    elif event in ("os.scandir", "os.listdir"):
+        _note(args[0] if args else ".", "list")
+
+
+def _stat(path, *a, **k):
+    _note(path, "stat")
+    return _real_stat(path, *a, **k)
+
+
+def _lstat(path, *a, **k):
+    _note(path, "stat")
+    return _real_lstat(path, *a, **k)
+
+
+def _clear_caches() -> None:
+    """Empty the extractor's lru caches, so that what they would answer is read again
+    and recorded (an earlier extraction in this process filled them)."""
+    from draftsman.extractor import _load   # the grammars: the versions stand for them
+    for name, mod in list(sys.modules.items()):
+        if name == "draftsman" or name.startswith("draftsman."):
+            for obj in list(vars(mod).values()):
+                if obj is not _load and callable(getattr(obj, "cache_clear", None)):
+                    obj.cache_clear()
+
+
+@contextlib.contextmanager
+def recording() -> Iterator[dict[str, set[str]]]:
+    """Record every file opened for reading, directory listed and path stat'ed while the
+    block runs (an audit hook, and os.stat and os.lstat wrapped)."""
+    global _recording, _hooked
+    if not _hooked:
+        sys.addaudithook(_audit)
+        _hooked = True
+    _clear_caches()
+    rec: dict[str, set[str]] = {}
+    os.stat, os.lstat = _stat, _lstat
+    _recording = rec
+    try:
+        yield rec
+    finally:
+        _recording = None
+        os.stat, os.lstat = _real_stat, _real_lstat
+
+
+def _outside_the_record(path: str) -> bool:
+    """Files the code's hash and the installed versions already stand for."""
+    roots = {sys.prefix, sys.base_prefix, sys.exec_prefix, *map(str, _CODE_DIRS)}
+    try:
+        roots.update(site.getsitepackages())
+    except AttributeError:
+        pass
+    return any(path == r or path.startswith(r.rstrip(os.sep) + os.sep) for r in roots if r)
+
+
+def _state(path: str, kinds) -> list:
+    """What a recorded path is now: missing, a file's size and modification time, a
+    directory (with its names, when it was listed)."""
+    try:
+        s = _real_stat(path)
+    except OSError:
+        return ["missing"]
+    if st.S_ISDIR(s.st_mode):
+        if "list" not in kinds:
+            return ["dir"]
+        try:
+            names = sorted(os.listdir(path))
+        except OSError:
+            return ["dir", None]
+        return ["dir", hashlib.sha256("\0".join(names).encode()).hexdigest()[:16]]
+    return ["file", s.st_size, s.st_mtime_ns]
+
+
+def manifest(rec: dict[str, set[str]]) -> dict[str, list]:
+    return {p: _state(p, kinds) for p, kinds in sorted(rec.items()) if not _outside_the_record(p)}
+
+
+# ------------------------------------------------------------------ the entries
+
+def lookup(k: str) -> Optional[Path]:
+    """The kept ir.json of key ``k``, if nothing the extraction read has changed."""
+    d = directory()
+    if d is None or not _usable(d):
+        return None
+    entry = d / k
+    ir = entry / "ir.json"
+    try:
+        read = json.loads((entry / "read.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not ir.is_file() or not isinstance(read, dict):
+        return None
+    lists = {p for p, s in read.items() if s[:1] == ["dir"] and len(s) > 1}
+    for p, state in read.items():
+        if _state(p, {"list"} if p in lists else ()) != state:
+            return None
+    try:
+        os.utime(entry)          # newest first when evicting
     except OSError:
         pass
     return ir
 
 
-def store(k: str, ir_json: Path) -> None:
-    """Keep ``ir_json`` under key ``k``; failing to is no error, only no reuse."""
+def store(k: str, ir_json: Path, read: dict[str, list]) -> None:
+    """Keep ``ir_json`` under key ``k`` with what its extraction read (``manifest``, taken
+    as the extraction ended); failing to is no error, only no reuse."""
     d = directory()
     if d is None:
         return
     try:
-        d.mkdir(parents=True, exist_ok=True)
+        if not d.exists():
+            d.mkdir(mode=0o700, parents=True)
+        if not _usable(d):
+            return
         tmp = Path(tempfile.mkdtemp(prefix=".tmp-", dir=d))
         shutil.copyfile(ir_json, tmp / "ir.json")
+        (tmp / "read.json").write_text(json.dumps(read), encoding="utf-8")
+        shutil.rmtree(d / k, ignore_errors=True)   # the same options, other files read
         try:
             os.replace(tmp, d / k)
         except OSError:          # another call stored it first
