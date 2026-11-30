@@ -56,6 +56,7 @@ is `--focus`; a path is `<path>` (default: the current repository); `mermaid`, `
 This is your judgement and it decides what the diagram covers; the report is there to
 check it.
 
+- Pass the repository's root as `<path>`; narrow it with `--focus`.
 - Up to ~30 types: draw everything (no `--focus`).
 - More: the class the user named as `--focus`. Without `--hops`, `draw.py` draws the
   widest neighbourhood within `--max-types`, two hops or one, and the report says what two
