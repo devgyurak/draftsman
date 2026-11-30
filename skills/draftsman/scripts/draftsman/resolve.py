@@ -1763,16 +1763,19 @@ class Resolver:
         res = self._alias_resolution(alias, spec, depth)
         return res.target if res is not None and res.status == PROJECT else None
 
-    def _alias_resolution(self, alias: str, spec, depth: int) -> Optional[Resolution]:
+    def _alias_resolution(self, alias: str, spec, depth: int,
+                          generic: bool = False) -> Optional[Resolution]:
         """What a type alias that is a declaration names directly, through other aliases,
         resolved where it is declared (a project class, or one outside the sources:
-        `typealias T2 = Thread`); None for one of a generic type or a function type."""
+        `typealias T2 = Thread`); None for one of a generic type or a function type.
+        ``generic``: the generic type an alias of one names instead (`List` of `using SL =
+        List<Order>;`), None for any other alias."""
         entry = self.alias_targets.get(alias)
         if entry is None or depth > 4:
             return None
         text, scope = entry
         written = parse_type(text, spec.type_dialect)
-        if not isinstance(written, Named) or written.args:
+        if not isinstance(written, Named) or bool(written.args) != generic:
             return None
         sep = spec.separator
         owner = alias.rsplit(sep, 1)[0] if sep in alias else None
@@ -1780,11 +1783,17 @@ class Resolver:
                       spec.name, namespace=self.index[owner].namespace if owner in self.index
                       else owner or scope.namespace,
                       outer=owner if owner in self.index else None)
-        res = self.rooted(written.name, text, ctx) \
-            or self.resolve(written.name, ctx, None, strict=True)
-        if res.status == ALIAS and res.target and res.target != alias:
+        res = self.rooted(written.name, text, ctx) or self.resolve(
+            written.name, ctx, None, strict=True, arity=len(written.args) if generic else None)
+        if res.status == ALIAS and res.target and res.target != alias and not generic:
             return self._alias_resolution(res.target, spec, depth + 1)
         return res if res.status in (PROJECT, EXTERNAL, BUILTIN) else None
+
+    def generic_alias_base(self, alias: str, spec) -> Optional[Resolution]:
+        """The generic type an alias of one names (LanguageSpec.generic_alias_bases), or
+        None."""
+        return self._alias_resolution(alias, spec, 0, generic=True) \
+            if spec.generic_alias_bases else None
 
     def _binds(self, head: str, rtype: RawType, ref: RawBodyRef) -> bool:
         """Whether ``head`` is a name the file imports or a namespace around ``rtype``."""
@@ -2560,6 +2569,15 @@ class _Builder:
             if not isinstance(ref, Named):
                 continue
             loc = Location(sup.scope.file if sup.scope else rtype.location.file, sup.line)
+            if res.status == ALIAS and res.target and (
+                    head := self.resolver.generic_alias_base(res.target, spec)) is not None:
+                # `using SL = List<Order>;` then `class E : SL`: E extends List, as `class E :
+                # List<Order>` does, and depends on Order
+                for other in self._alias_names(res.target, rtype)[1]:
+                    if other not in (head.target, rtype.qualified_name):
+                        self.relations.append(Relation(rtype.qualified_name, other,
+                                                       "dependency", loc))
+                res = head
             targets = [res.target] if res.status == PROJECT else []
             if res.status == ALIAS and res.target:
                 # `class X : AliasOfBase()`; TypeScript's `interface I extends Joined` with

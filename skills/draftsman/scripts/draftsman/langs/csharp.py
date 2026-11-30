@@ -766,6 +766,7 @@ class CSharpSpec(LanguageSpec):
     block_imports = True
     body_aliases = True
     color_color = True
+    generic_alias_bases = True
     unknown_bases_hide = True
 
     def preprocess(self, src):

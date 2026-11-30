@@ -78,10 +78,10 @@ although Roslyn finds a type of the sources there:
 
 ## Known limits of declared relations (mismatches that stay)
 
-- `cs20/P/Nested.cs:34:16` `Safe`, a global using's alias of `Lib.Box<Lib.Order>`: the
-  extractor draws both types the alias names, Roslyn's key gives only the generic's
-  definition (`Lib.Box`): a limit of the key's reading of aliases, not of the extractor
-- `cs19/P/Aliases.cs:12:16` `Map`, `using Map = System.Collections.Generic.Dictionary<string,
-  Lib.Order>;` (a name of a container, no longer passed over: #9, case 25): the same
-- `cs21/P/Supers.cs:19:16` `Vector`, `using Vector = System.Collections.Generic.List<A.Item>;`
-  (the same case): the same
+None. The name of an alias of a generic type (`Safe`, a global using's alias of
+`Lib.Box<Lib.Order>`, in cs20; `Map` and `Vector`, aliases of a `Dictionary` and a `List`,
+in cs19 and cs21) was one until #11, case 70: Roslyn's record of such a name is the generic
+type alone, and bench/declared.py now compares the name as that type. The types its
+arguments name are drawn as for the generic written in place (a field's `List<Order>`
+associates with Order, a base's arguments are dependencies), and are not compared: Roslyn
+records them in the using, outside every type.

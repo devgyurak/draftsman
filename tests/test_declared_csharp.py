@@ -357,3 +357,29 @@ def test_an_alias_of_a_namespace_that_holds_no_type_itself(tmp_path):
     assert not [u for u in ir.unresolved if "StringBuilder" in u.raw_type]
     assert not [e.id for e in ir.externals if e.id in {t.id for t in ir.types}]
 
+
+def test_a_base_written_as_an_alias_of_a_generic_type(tmp_path):
+    # #11, case 70: `using SL = List<Order>;` then `class E : SL` is `class H : List<Order>`
+    # (E extends List, outside the sources, and depends on Order), not `E extends Order`;
+    # a field `SL F` is an association to Order, as `List<Order> F` is
+    ir = extract_source(tmp_path, {"P/T.cs": _ACME + (
+        "namespace Lib { public class Box<T> { } public class Order { } }\n"), "P/U.cs": (
+        "namespace App {\n"
+        "  using SL = System.Collections.Generic.List<Acme.Core.Order>;\n"
+        "  using DI = System.Collections.Generic.Dictionary<string, Acme.Core.Model.Item>;\n"
+        "  using GL = global::System.Collections.Generic.List<global::Acme.Core.Order>;\n"
+        "  using LO = global::Lib.Box<global::Lib.Order>;\n"
+        "  public class E : SL { } public class G : DI { } public class I : GL { }\n"
+        "  public class D : LO { } public class A { public SL F; }\n"
+        "  public class H : System.Collections.Generic.List<Acme.Core.Order> { } }\n")})
+
+    def of(src):
+        return {(r.kind, r.to) for r in ir.relations if r.from_ == src and r.evidence is None}
+    lst = "System.Collections.Generic.List"
+    assert of("App.E") == of("App.H") == of("App.I") == {
+        ("extends", lst), ("dependency", "Acme.Core.Order")}
+    assert of("App.G") == {("extends", "System.Collections.Generic.Dictionary"),
+                           ("dependency", "Acme.Core.Model.Item")}
+    assert of("App.D") == {("extends", "Lib.Box"), ("dependency", "Lib.Order")}
+    assert of("App.A") == {("association", "Acme.Core.Order")}
+

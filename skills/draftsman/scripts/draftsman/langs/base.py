@@ -292,6 +292,10 @@ class LanguageSpec:
     # (C#'s `using O = Shop.Order;`) draws a relation to that type; a TypeScript alias
     # draws nothing in a body
     body_aliases: bool = False
+    # Whether a supertype written as an alias of a generic type (C#'s `using SL =
+    # List<Order>;` then `class E : SL`) is that generic type, its type arguments
+    # dependencies, as the base written without the alias (`class H : List<Order>`)
+    generic_alias_bases: bool = False
     # Whether a type alias is a declaration every file may name, as a type is (Kotlin's
     # `typealias`): a name of it in a body draws a relation to the class it names directly
     # (`typealias Cash = Money`), looked up where the alias is declared; one of a generic

@@ -139,3 +139,25 @@ def test_each_declared_relation_needs_a_key_record_of_its_target(tmp_path):
     assert out["counts"]["no record"] == 1 and out["rows"][0][5] == "p.C"
     out = declared.pairs(builder, [_use("B", 3, 4, "p.B"), _use("X", 4, 4, None, kind="error")])
     assert out["counts"]["the key has no answer there"] == 1
+
+
+def test_an_alias_of_a_generic_type_is_compared_as_that_type(tmp_path):
+    # #11, case 70: Roslyn's record of `SL` (`using SL = List<Order>;`) is List, outside the
+    # sources; the field draws Order as `List<Order> F` does, the base extends List
+    builder = _names(tmp_path, {
+        "P/T.cs": "namespace Lib { public class Order { } public class Box<T> { } }\n",
+        "P/U.cs": ("namespace App {\n"
+                   "  using SL = System.Collections.Generic.List<Lib.Order>;\n"
+                   "  using LO = Lib.Box<Lib.Order>;\n"
+                   "  public class A { public SL F; public LO G; }\n"   # 4
+                   "  public class E : SL { } }\n")})                   # 5
+
+    def rec(name, line, col, target, project, src):
+        return {"use": name, "file": "P/U.cs", "line": line, "col": col, "pos": "declared",
+                "kind": "type", "target": target, "project": project, "maximal": True,
+                "from": src}
+    lst = "System.Collections.Generic.List"
+    recs = [rec("SL", 4, 26, lst, False, "App.A"), rec("LO", 4, 37, "Lib.Box", True, "App.A"),
+            rec("SL", 5, 19, lst, False, "App.E")]
+    out = declared.compare(builder, recs, tmp_path)
+    assert out["counts"]["agreed"] == 3 and not out["rows"]

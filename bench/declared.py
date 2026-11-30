@@ -107,6 +107,14 @@ def watch(builder) -> None:
         return [t for t in dict.fromkeys(out) if t != own]
 
     def note(rtype, file, line, written, where, res, values=()) -> None:
+        alias = resolver.alias_targets[res.target][0] \
+            if res.status == ALIAS and res.target in resolver.alias_targets else None
+        if alias is not None and (head := resolver.generic_alias_base(
+                res.target, LANGUAGES[rtype.language])) is not None:
+            # the name of an alias of a generic type (`using SL = List<Order>;`) is that
+            # type in Roslyn's record of it; what its arguments name is written in the
+            # using, outside every type
+            res = head
         if written in values and (res.status == UNRESOLVED or not builder._value_type(res)):
             status = "value"   # `typeof x`: drawn only to a class or an enum
         else:
@@ -117,8 +125,7 @@ def watch(builder) -> None:
                       "external":
                       (res.target or written) if res.status in (EXTERNAL, BUILTIN) else None,
                       # an alias's declaration: what its expansion was read from
-                      "alias": resolver.alias_targets[res.target][0]
-                      if res.status == ALIAS and res.target in resolver.alias_targets else None})
+                      "alias": alias})
 
     declared_resolution = builder._declared_resolution
 
@@ -164,7 +171,10 @@ def watch(builder) -> None:
                 continue
             file = sup.scope.file if sup.scope else rtype.location.file
             drawn = []
-            if res.status == ALIAS and res.target:
+            if res.status == ALIAS and res.target and resolver.generic_alias_base(
+                    res.target, LANGUAGES[rtype.language]) is not None:
+                pass   # (note reads it as the generic type, as _Builder._supers draws it)
+            elif res.status == ALIAS and res.target:
                 # as _Builder._supers: each type the alias is, and the others it names
                 leaves, mentioned = builder._alias_names(res.target, rtype)
                 drawn = [t for t in dict.fromkeys([t for t, _, _ in leaves] + list(mentioned))
