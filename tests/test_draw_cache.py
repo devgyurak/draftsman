@@ -268,8 +268,12 @@ def test_a_directory_others_can_write_to_is_not_used(tmp_path, drawer, monkeypat
     monkeypatch.setenv("DRAFTSMAN_CACHE", str(tmp_path / "fresh"))
     ir = tmp_path / "ir.json"
     ir.write_text("{}")
-    cache.store("k", ir, {})
+    cache.store("0" * 32, ir, {})
     assert stat.S_IMODE((tmp_path / "fresh").stat().st_mode) == 0o700
+
+
+def key(i) -> str:
+    return f"{i:032x}"
 
 
 def test_only_the_newest_entries_are_kept(tmp_path, monkeypatch):
@@ -278,8 +282,43 @@ def test_only_the_newest_entries_are_kept(tmp_path, monkeypatch):
     ir = tmp_path / "ir.json"
     ir.write_text("{}")
     for i in range(cache.KEEP + 2):
-        cache.store(f"k{i}", ir, {})
-        os.utime(tmp_path / "c" / f"k{i}", (i, i))
-    cache.store("last", ir, {})
+        cache.store(key(i), ir, {})
+        os.utime(tmp_path / "c" / key(i), (i + 1, i + 1))
+    cache.store(key(99), ir, {})
     kept = sorted(p.name for p in (tmp_path / "c").iterdir())
-    assert len(kept) == cache.KEEP and "last" in kept and "k0" not in kept
+    assert len(kept) == cache.KEEP and key(99) in kept and key(0) not in kept
+
+
+def test_only_its_own_entries_are_removed(tmp_path, monkeypatch):
+    """A cache directory given with other contents keeps them, however many entries are
+    stored (0.12.0 removed every folder but the newest two)."""
+    from draftsman import cache
+    d = tmp_path / "mine"
+    others = ["notes", "photos", "project-a", "project-b", ".hidden", "f" * 32, "a" * 32]
+    for name in others:
+        (d / name).mkdir(parents=True)
+        (d / name / "keep.txt").write_text(name)
+    (d / ("e" * 32)).mkdir()                       # an entry's name, an entry's files and more
+    for f in ("ir.json", "read.json", "other.txt"):
+        (d / ("e" * 32) / f).write_text("x")
+    (d / "top.txt").write_text("top")
+    os.chmod(d, 0o700)
+    monkeypatch.setenv("DRAFTSMAN_CACHE", str(d))
+    ir = tmp_path / "ir.json"
+    ir.write_text("{}")
+    for i in range(cache.KEEP + 3):
+        cache.store(key(i), ir, {})
+    cache.store("a" * 32, ir, {})                  # a foreign folder by an entry's name
+    assert all((d / n / "keep.txt").read_text() == n for n in others)
+    assert (d / ("e" * 32) / "other.txt").exists() and (d / "top.txt").exists()
+    assert not (d / ("a" * 32) / cache.MARKER).exists()
+    assert sum(cache._is_entry(p) for p in d.iterdir()) == cache.KEEP
+    assert not [p for p in d.iterdir() if p.name.startswith(".tmp-")]
+    # and through draw.py, as found: other sources drawn one after another
+    import draw
+    monkeypatch.setattr(draw.Report, "validate", lambda self, path: 0)
+    for name in ("One", "Two", "Three", "Four"):
+        src = write(tmp_path / name, {f"p/{name}.java": f"package p; class {name} {{ }}"})
+        assert draw.main([str(src), "--work", str(tmp_path / "w")]) == 0
+    assert all((d / n / "keep.txt").read_text() == n for n in others)
+    assert (d / "top.txt").exists()

@@ -82,6 +82,12 @@ Notes for anyone with `view.json` files written against a development build:
   focus diagram draws those that touch the focus; results measured with 0.3.0 (the
   benchmark's two rounds among them) are not comparable with 0.4.0 ones on what bodies
   relate.
+- **The extraction cache removes only its own entries** (#6, 0.12.1). 0.12.0 evicted
+  every folder of the cache directory but the newest two, so a `DRAFTSMAN_CACHE` given
+  with other contents (`~/.cache`) lost them. An entry is now a folder named by 32 hex
+  digits that holds the cache's marker file (or, from 0.12.0, an `ir.json` and a
+  `read.json` alone); nothing else is replaced or evicted, and a folder of another kind
+  by an entry's name is left alone and nothing is kept under it.
 - **A diagram without a focus draws its classes' body relations** (#6, 0.12.0). With no
   `body` set, a diagram without a focus now draws the dependencies read from names in
   bodies between every two classes it draws (`"body": "all"`; it was `"none"`); a focus

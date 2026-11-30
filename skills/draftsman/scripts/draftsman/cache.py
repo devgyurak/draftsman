@@ -22,7 +22,9 @@ all of that is unchanged:
 A hit loads the kept ir.json, the one the extraction wrote, so the output is the same.
 DRAFTSMAN_CACHE sets the directory (default: draftsman-cache-<uid> in the system's
 temporary directory); `off` turns reuse off. A directory that is not the user's, or
-that others can write to, is not used. The newest KEEP entries are kept.
+that others can write to, is not used. The newest KEEP entries are kept; only entries
+this module made (a name of 32 hex digits holding its marker file) are ever removed, so
+a directory with other contents can be given.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import shutil
 import site
 import stat as st
@@ -50,6 +53,8 @@ _CODE_DIRS = (SKILL / "scripts" / "draftsman", SKILL / "queries", SKILL / "confi
 _real_stat, _real_lstat = os.stat, os.lstat
 _recording: Optional[dict[str, set[str]]] = None   # path -> {"open", "list", "stat"}
 _hooked = False
+MARKER = "draftsman-cache-entry"
+_ENTRY_NAME = re.compile(r"[0-9a-f]{32}")
 
 
 def directory() -> Optional[Path]:
@@ -200,6 +205,19 @@ def manifest(rec: dict[str, set[str]]) -> dict[str, list]:
     return {p: _state(p, kinds) for p, kinds in sorted(rec.items()) if not _outside_the_record(p)}
 
 
+def _is_entry(p: Path) -> bool:
+    """An entry this module made: a name of 32 hex digits holding its marker, or (0.12.0,
+    before the marker) only an ir.json and a read.json."""
+    if not _ENTRY_NAME.fullmatch(p.name) or not p.is_dir() or p.is_symlink():
+        return False
+    try:
+        names = set(os.listdir(p))
+    except OSError:
+        return False
+    return MARKER in names and names <= {MARKER, "ir.json", "read.json"} \
+        or names == {"ir.json", "read.json"}
+
+
 # ------------------------------------------------------------------ the entries
 
 def lookup(k: str) -> Optional[Path]:
@@ -209,6 +227,8 @@ def lookup(k: str) -> Optional[Path]:
         return None
     entry = d / k
     ir = entry / "ir.json"
+    if not _is_entry(entry):
+        return None
     try:
         read = json.loads((entry / "read.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -226,28 +246,40 @@ def lookup(k: str) -> Optional[Path]:
     return ir
 
 
-def store(k: str, ir_json: Path, read: dict[str, list]) -> None:
+def store(k: str, ir_json: Path, read: Optional[dict[str, list]]) -> None:
     """Keep ``ir_json`` under key ``k`` with what its extraction read (``manifest``, taken
-    as the extraction ended); failing to is no error, only no reuse."""
+    as the extraction ended; None: not kept); failing to is no error, only no reuse.
+    Only this module's entries are replaced or evicted (``_is_entry``)."""
     d = directory()
-    if d is None:
+    if d is None or read is None or not _ENTRY_NAME.fullmatch(k):
         return
+    tmp = None
     try:
         if not d.exists():
             d.mkdir(mode=0o700, parents=True)
         if not _usable(d):
             return
+        target = d / k
+        if target.exists() or target.is_symlink():
+            if not _is_entry(target):
+                return           # something else by that name: left alone, not kept
+            shutil.rmtree(target, ignore_errors=True)   # the same options, other files read
         tmp = Path(tempfile.mkdtemp(prefix=".tmp-", dir=d))
         shutil.copyfile(ir_json, tmp / "ir.json")
         (tmp / "read.json").write_text(json.dumps(read), encoding="utf-8")
-        shutil.rmtree(d / k, ignore_errors=True)   # the same options, other files read
+        (tmp / MARKER).write_text("an extraction kept by draftsman (draftsman/cache.py)\n",
+                                  encoding="utf-8")
         try:
-            os.replace(tmp, d / k)
+            os.replace(tmp, target)
+            tmp = None
         except OSError:          # another call stored it first
-            shutil.rmtree(tmp, ignore_errors=True)
-        entries = sorted((e for e in d.iterdir() if e.is_dir() and not e.name.startswith(".")),
+            pass
+        entries = sorted((e for e in d.iterdir() if _is_entry(e)),
                          key=lambda e: e.stat().st_mtime, reverse=True)
         for old in entries[KEEP:]:
             shutil.rmtree(old, ignore_errors=True)
     except OSError:
         pass
+    finally:
+        if tmp is not None:      # the temporary directory this call made
+            shutil.rmtree(tmp, ignore_errors=True)
