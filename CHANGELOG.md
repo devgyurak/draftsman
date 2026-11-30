@@ -74,6 +74,11 @@ Notes for anyone with `view.json` files written against a development build:
   focus diagram draws those that touch the focus; results measured with 0.3.0 (the
   benchmark's two rounds among them) are not comparable with 0.4.0 ones on what bodies
   relate.
+- **An import path's suffix match is looked up once** (#6, after 0.11.2). The resolver
+  scanned every type or namespace for each unique-suffix match (Netty: some 26,000 scans,
+  most for static imports of members); each answer is now kept, as the pools do not
+  change. Netty's resolution takes about 0.4 s less CPU; the 14 e2e repositories'
+  `ir.json` are the same bytes.
 - **`draw.py` reuses an earlier call's extraction of the same sources** (#6, after
   0.11.2). In the benchmark every Netty run of the Draftsman arm drew a second time with
   fewer members, and four of the six passed the source path again instead of the

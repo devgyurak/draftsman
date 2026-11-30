@@ -122,6 +122,7 @@ class Resolver:
                     self.inline_names.setdefault(short, qname)
         # what an import can name: a class or a type alias (`export type X = ...`)
         self._targets = set(self.index) | self.aliases
+        self._suffix_hits: dict[tuple[int, str, bool], Optional[str]] = {}   # _by_suffix
         self._supers_cache: dict[str, list[Resolution]] = {}
         self._resolving_supers: set[str] = set()
         # what a base clause stands for where a language looks it up as a body looks names
@@ -175,12 +176,19 @@ class Resolver:
     def _by_suffix(self, path: str, pool, spec=None) -> Optional[str]:
         """The unique entry of ``pool`` that ends with ``path`` on a segment boundary; with
         LanguageSpec.suffix_skips_no_package, not one whose dropped part is a module or a
-        package of the sources (whose __init__ is one)."""
+        package of the sources (whose __init__ is one). The pools (``_targets``,
+        ``scopes_by_ns``) do not change once built, so each answer is kept: Netty asks
+        some 26,000 times, each a scan of every pool entry."""
+        skips = spec is not None and spec.suffix_skips_no_package
+        key = (id(pool), path, skips)
+        if key in self._suffix_hits:
+            return self._suffix_hits[key]
         hits = [p for p in pool if p == path or p.endswith("." + path) or p.endswith("/" + path)]
-        if spec is not None and spec.suffix_skips_no_package:
+        if skips:
             hits = [p for p in hits if p == path
                     or p[:-len(path) - 1] not in self.scopes_by_ns]
-        return hits[0] if len(hits) == 1 else None
+        found = self._suffix_hits[key] = hits[0] if len(hits) == 1 else None
+        return found
 
     def _exports(self, module: str, name: str, spec, certain: bool = False) -> bool:
         """Whether a wildcard import of the project module ``module`` brings in ``name``."""
