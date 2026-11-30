@@ -22,6 +22,11 @@ multi-module build) misses the focus's relations to the types elsewhere in it: t
 warns and gives the command that draws from the repository's root; it never widens the
 scope by itself.
 
+Drawing again from the same sources reuses the earlier call's extraction when nothing it
+depends on changed (the files, their sizes and modification times, the options, the
+extractor's code; draftsman/cache.py): the report says so in one line, and the output is
+the same. DRAFTSMAN_CACHE=off extracts every time.
+
 Exit codes: 0 drawn; 1 bad input, a view error or invalid Mermaid; 2 a missing
 dependency or a grammar the language pack could not download; 3 not drawn, the scope has more than --max-types types (the report says how
 to narrow it).
@@ -32,6 +37,7 @@ from __future__ import annotations
 import argparse
 import json
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -116,6 +122,7 @@ def main(argv: list[str] | None = None) -> int:
                          else Path(tempfile.mkdtemp(prefix="draftsman-")))
     work.mkdir(parents=True, exist_ok=True)
     excludes = [] if from_ir else args.exclude + ([] if args.tests else TEST_EXCLUDES)
+    reused = False
     if from_ir:
         try:
             ir = IR.load(args.path)
@@ -129,20 +136,37 @@ def main(argv: list[str] | None = None) -> int:
             print(INSTALL.format(name=e.name, script=Path(__file__).relative_to(HERE.parent)),
                   file=sys.stderr)
             return 2
+        from draftsman import cache
         from draftsman.extractor import GrammarUnavailable
-        from extract import extract
+        from extract import discover, extract
         unknown = sorted(set(args.lang or ()) - set(LANGUAGES))
         if unknown:
             return fail(f"unknown --lang {', '.join(unknown)}; one of {', '.join(LANGUAGES)}")
         langs = set(args.lang or LANGUAGES)
-        try:
-            ir = extract(args.path, langs, excludes, args.wrappers)
-        except GrammarUnavailable as e:
-            return fail(f"{e}. {e.HELP}", code=2)
-        if ir is None:
+        files = discover(args.path.resolve(), langs, excludes)
+        if not files:
             return fail(f"no source files for {', '.join(sorted(langs))} under {args.path}")
         ir_path = work / "ir.json"
-        ir.dump(ir_path)
+        try:
+            key = cache.key(args.path, langs, excludes, args.wrappers, files)
+        except OSError:
+            key = None
+        kept = cache.lookup(key) if key else None
+        if kept is not None:
+            try:
+                shutil.copyfile(kept, ir_path)
+                ir = IR.load(ir_path)
+                reused = True
+            except (OSError, ValueError, KeyError):
+                reused = False
+        if not reused:
+            try:
+                ir = extract(args.path, langs, excludes, args.wrappers, files)
+            except GrammarUnavailable as e:
+                return fail(f"{e}. {e.HELP}", code=2)
+            ir.dump(ir_path)
+            if key:
+                cache.store(key, ir_path)
 
     try:
         view = View.from_dict(data)
@@ -163,6 +187,9 @@ def main(argv: list[str] | None = None) -> int:
                 break
 
     report = Report(ir, view, scene, excludes, args.max_types, passed)
+    if reused:
+        report.line("extraction: reused an earlier call's, of the same files with the same "
+                    "options (DRAFTSMAN_CACHE=off extracts again)")
     if scene.focus and not from_ir:
         report.part_of_repository(args.path, set(ir.languages), excludes, argv)
     if fmt != "html" and size(scene) > args.max_types:

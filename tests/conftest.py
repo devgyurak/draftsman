@@ -12,6 +12,14 @@ from draftsman.wrappers import Wrappers
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _extraction_cache(tmp_path_factory):
+    """draw.py's reuse of an extraction (draftsman/cache.py) keeps it under the session's
+    temporary directory, not the system's, also for the scripts tests run as processes."""
+    import os
+    os.environ["DRAFTSMAN_CACHE"] = str(tmp_path_factory.mktemp("draftsman-cache"))
+
+
 def extract_dir(root: Path):
     raw = []
     for p in sorted(root.rglob("*")):

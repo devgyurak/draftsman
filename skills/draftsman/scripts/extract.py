@@ -82,10 +82,11 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def extract(path: Path, langs: set[str], excludes: list[str],
-            wrappers: list[Path] = ()) -> IR | None:
-    """The IR of the sources under ``path``; None when there are none."""
+            wrappers: list[Path] = (), files: list[tuple[Path, str]] | None = None) -> IR | None:
+    """The IR of the sources under ``path`` (``files``: discover's list of them, when the
+    caller has it); None when there are none."""
     root = path.resolve()
-    files = discover(root, langs, excludes)
+    files = discover(root, langs, excludes) if files is None else files
     if not files:
         return None
     src_root = root if root.is_dir() else root.parent

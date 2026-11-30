@@ -74,6 +74,17 @@ Notes for anyone with `view.json` files written against a development build:
   focus diagram draws those that touch the focus; results measured with 0.3.0 (the
   benchmark's two rounds among them) are not comparable with 0.4.0 ones on what bodies
   relate.
+- **`draw.py` reuses an earlier call's extraction of the same sources** (#6, after
+  0.11.2). In the benchmark every Netty run of the Draftsman arm drew a second time with
+  fewer members, and four of the six passed the source path again instead of the
+  `ir.json` the report names, so Netty was extracted twice (5 to 9 s each). The
+  extraction is now kept under a key of the files read (each one's size and
+  modification time), the path as written, the languages, excludes and wrapper files,
+  and the extractor's code and grammar versions; a call that matches loads it, says so in
+  one line of the report, and draws the same bytes (`draftsman/cache.py`; the newest 4
+  are kept in the system's temporary directory, `DRAFTSMAN_CACHE` sets another or `off`).
+  A second Netty call takes about 1 s of CPU instead of 11 (0.8 s when given the
+  `ir.json`). `ir.json` does not change.
 - **C#: aliases of namespaces with no type, of generics as bases** (#11, 0.11.2). An
   alias of a namespace of the sources that holds no type itself (`using AC = Acme;` where
   only Acme.Core and Acme.Web.Api declare types, `using GA = global::Acme;`, `using ST =
