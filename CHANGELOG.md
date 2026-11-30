@@ -7,6 +7,10 @@ Notes for anyone with `view.json` files written against a development build:
 - **0.3.0**: the entries below on nested types and annotations change the default
   focus diagram and the relations in `ir.json`; results measured with 0.2.0 (the
   benchmark's runs among them) are not comparable with 0.3.0 ones.
+- **0.12.1**: only the extraction cache changes (#6, below): it removes no folder but its
+  own entries, it records existence checks on Python 3.10 too and keeps nothing where
+  one cannot be recorded. Diagrams and `ir.json` are the same as 0.12.0's: the 14 e2e
+  repositories' `ir.json` are the same as 0.11.2's.
 - **0.12.0**: `draw.py`'s defaults change (#6, below): a focus diagram writes the focus's
   members alone, not every class's, and a diagram without a focus draws the body
   relations between its classes, which it left out. Diagrams drawn with 0.11.2 or before
