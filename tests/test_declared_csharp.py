@@ -321,3 +321,39 @@ def test_a_body_name_after_global_is_the_global_namespaces(tmp_path):
     body = {(r.to, r.via) for r in ir.relations if r.from_ == "App.A" and r.evidence}
     assert body == {("Shop.Status", "B1"), ("Shop.Order", "B2"), ("Shop.Order", "B3"),
                     ("App.Shop.Status", "B4")}
+
+
+_ACME = ("namespace Acme.Core { public class Order { public static Order Make() => null; }\n"
+         "  namespace Model { public class Item { public static int N; } } }\n"
+         "namespace Acme.Web.Api { public class Ctl { } }\n"
+         "namespace System.Text.Mine { public class Enc { public static int X; } }\n")
+
+
+def test_an_alias_of_a_namespace_that_holds_no_type_itself(tmp_path):
+    # #11, case 69: `using AC = Acme;` where only Acme.Core and Acme.Web.Api hold types; and
+    # `global::System.Text` beside the project's System.Text.Mine
+    ir = extract_source(tmp_path, {"P/T.cs": _ACME, "P/U.cs": (
+        "using AC = Acme;\nusing GA = global::Acme;\nusing ST = global::System.Text;\n"
+        "namespace App { using AW = Acme.Web; using AW2 = AC::Web;\n"
+        "  public class A { public AC.Core.Order F1; public AC::Core.Model.Item F2;\n"
+        "    public GA::Core.Order F3; public AW::Api.Ctl F4; public ST.Mine.Enc F5;\n"
+        "    public ST::StringBuilder F6; public AW2.Api.Ctl F7;\n"
+        "    public object B1() => AC.Core.Order.Make(); public object B2() => new AW::Api.Ctl();\n"
+        "    public object B3() => AC::Core.Model.Item.N; public object B4() => ST::Mine.Enc.X; }\n"
+        "  public class C : AC.Core.Order { } public class D : GA::Core.Order { } }\n")})
+    rels = {(r.from_, r.kind, r.to, r.via) for r in ir.relations}
+    assert {("App.A", "association", "Acme.Core.Order", "F1"),
+            ("App.A", "association", "Acme.Core.Model.Item", "F2"),
+            ("App.A", "association", "Acme.Core.Order", "F3"),
+            ("App.A", "association", "Acme.Web.Api.Ctl", "F4"),
+            ("App.A", "association", "System.Text.Mine.Enc", "F5"),
+            ("App.A", "association", "Acme.Web.Api.Ctl", "F7"),
+            ("App.C", "extends", "Acme.Core.Order", None),
+            ("App.D", "extends", "Acme.Core.Order", None)} <= rels
+    body = {(r.to, r.via) for r in ir.relations if r.from_ == "App.A" and r.evidence}
+    assert body == {("Acme.Core.Order", "B1"), ("Acme.Web.Api.Ctl", "B2"),
+                    ("Acme.Core.Model.Item", "B3"), ("System.Text.Mine.Enc", "B4")}
+    # `ST::StringBuilder` is System.Text's, outside the sources
+    assert not [u for u in ir.unresolved if "StringBuilder" in u.raw_type]
+    assert not [e.id for e in ir.externals if e.id in {t.id for t in ir.types}]
+

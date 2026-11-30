@@ -62,6 +62,10 @@ class Resolver:
             if s.namespace:
                 self.scopes_by_ns.setdefault(s.namespace, []).append(s)
                 self.namespaces.add(s.namespace)
+        # those and every namespace they are in (`Acme` of `Acme.Core`), which holds no type
+        # or file itself (C#'s `using AC = Acme;`)
+        self.namespaces_around: set[str] = {
+            ".".join(n.split(".")[:k]) for n in self.namespaces for k in range(1, n.count(".") + 2)}
         self.aliases: set[str] = set().union(*(s.aliases for s in scopes)) if scopes else set()
         # methods that may make a call an instance one (FileScope.extension_methods)
         self.resolver_extensions: set[str] = set().union(*(s.extension_methods for s in scopes)) \
@@ -716,6 +720,10 @@ class Resolver:
             block = entry[1].alias_blocks.get(alias, "")
             target = self._alias_namespace(alias, spec)
             if target is not None:
+                if f"{target}{sep}{rest}" in self.namespaces_around \
+                        and f"{target}{sep}{rest}" not in self.index:
+                    # `AC::Core` of `AC::Core.Model.Item.N`: a namespace, the name goes on
+                    return Resolution(UNRESOLVED, hint=f"{target}{sep}{rest} is a namespace")
                 return self.resolve(target + sep + rest, rtype, member,
                                     arity=arity, at_namespace="")
             written = re.sub(r"^\s*global::", "", entry[0]).strip()
@@ -741,7 +749,8 @@ class Resolver:
         """The namespace of the sources a using alias names (`using L = Lib;`: Lib), its
         target read from the namespace it stands in outward; one written with the alias
         qualifier (`using LS = L::Sub;`) is read in what that alias names. None where it
-        names none of them."""
+        names none of them; one that holds no type itself (`using AC = Acme;` beside
+        Acme.Core) is one of them too."""
         entry = self.alias_targets.get(alias)
         if entry is None or depth > 8:
             return None
@@ -751,7 +760,7 @@ class Resolver:
         if (written := self._rooted_text(text, spec)) is not None:
             # `using M = global::Lib.Sub;`: the global namespace's Lib.Sub, never a type or
             # namespace of a namespace around it (Shop.Lib)
-            return written if written in self.namespaces else None
+            return written if written in self.namespaces_around else None
         if q and q in text:
             head, rest = (p.strip() for p in text.split(q, 1))
             # the aliases of the namespaces around it: one beside it is not seen there
@@ -762,11 +771,11 @@ class Resolver:
                 if other is not None and other != alias:
                     base = self._alias_namespace(other, spec, depth + 1)
                     found = f"{base}{sep}{rest}" if base is not None else None
-                    return found if found in self.namespaces else None
+                    return found if found in self.namespaces_around else None
             return None
         for ns in self._namespace_chain(block, sep, True):
             target = f"{ns}{sep}{text}" if ns else text
-            if target in self.namespaces:
+            if target in self.namespaces_around:
                 return target
         return None
 
