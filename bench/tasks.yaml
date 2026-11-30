@@ -41,7 +41,7 @@ selection:
 tasks:
   T1:
     repos: [spring-petclinic]
-    runs: 3
+    runs: 5                         # 3 up to v3-haiku-0.4.1; 5 from the 0.12.1 series (#6)
     prompt: >-
       Draw a Mermaid classDiagram of the classes in this repository and the relations
       between them, using production sources only (ignore tests). If a skill for drawing
@@ -50,7 +50,7 @@ tasks:
   T2:
     repos: [spring-petclinic, jsoup, netty]
     classes_per_repo: 3
-    runs: 2
+    runs: 5                         # 2 up to v3-haiku-0.4.1; 5 from the 0.12.1 series (#6)
     prompt: >-
       Draw a Mermaid classDiagram of `{name}` ({fqn}) and the classes directly related
       to it in either direction (types it uses and types that use it), using production

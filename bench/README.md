@@ -261,3 +261,26 @@ Changes to the prompt, the arms or the rubric after the pilot are listed here.
     labels (`VisitController` → `Pet`, labelled *body_only* in v2; `Vet` → `NamedEntity`,
     in no round's), and javac resolves the name each is drawn from
     (`VisitController.java:70`, `Vet.java:62`).
+- 2026-11-30, before the first run of two series on Draftsman 0.12.1 (`cdb3b57`; issue #6,
+  hypotheses 3, 4 and 6): `v3-haiku-0.12.1` at effort `medium` and `v3-haiku-low-0.12.1`
+  at `low`, both on `claude-haiku-5-5`, all three arms. Everything else is
+  v3-haiku-0.4.1's: Claude Code 2.1.326, the prompts, the nine focus classes, the
+  denominators, night-market at the same commit; the image is the first round's
+  (`draftsman-bench:v1`) with Draftsman's files replaced and the Java grammar fetched, as
+  v3-haiku-0.4.1's was, and the same versions of tree-sitter (0.26.1) and its language
+  pack (1.25.2), which also hold C++'s grammar. What differs:
+  - Runs: 5 per focus class at T2 and 5 at T1 (`tasks.yaml`), 150 per series, against 2
+    and 3 before: two per class was too few to tell the arms' order apart (#6, hypothesis
+    6).
+  - Draftsman 0.12.1 is not 0.4.1: declarations name more (0.10.0, 0.11.0), a focus
+    diagram writes the focus's members alone, a diagram without a focus draws its
+    classes' body relations, and `draw.py` reuses an extraction when called again on
+    the same sources (0.12.0). The length of B's diagrams is not comparable with
+    v3-haiku-0.4.1's.
+  - The two series are run in turns of 5 runs (`run.py --limit`), so that both meet the
+    same load on the host, and each run records the host's load average when it started
+    and ended (`host_load`). The host ran other work throughout (a load average of 20 to
+    30 while the image was checked); times are reported with the load they met.
+  - A check before any model run, in the image as user `bench`: `draw.py` on Netty
+    twice (the second with `--members none`) reused the first call's extraction, and
+    said so.
