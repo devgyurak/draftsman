@@ -25,8 +25,10 @@ labeller resolves. Shares of edges without a basis need the labels: score.py.
 
 Arm B's calls of draw.py are read from the transcript: each call's path (a source
 directory, or an ir.json), whether its report says the extraction was reused, whether
-it warned that only part of the project was extracted, and whether it set members
-(`--members`, or a view whose `members` is set) after an earlier call.
+it warned that only part of the project was extracted, and whether it drew again to set
+members: a later call setting them (`--members`, or a view whose `members` is set) from
+the path an earlier call drew from, or from an ir.json (a call that moves
+from a sub-path to the root and sets members on the way counts as moving, not this).
 """
 
 import argparse
@@ -156,7 +158,8 @@ def main() -> None:
             row.update(draw_calls=len(calls), draw_from_source=sum(not c['ir'] for c in calls),
                        draw_reused=sum(c['reused'] for c in calls), draw_from_ir=sum(c['ir'] for c in calls),
                        started_on_subpath=bool(calls) and calls[0]['warned'],
-                       drew_again_for_members=any(c['members'] for c in calls[1:]))
+                       drew_again_for_members=any(c['members'] and (c['ir'] or any(
+                           e['path'] == c['path'] for e in calls[:i])) for i, c in enumerate(calls) if i))
         runs.append(row)
 
     out = args.out or rounds.scores(args.round)
