@@ -70,6 +70,20 @@ Notes for anyone with `view.json` files written against a development build:
   focus diagram draws those that touch the focus; results measured with 0.3.0 (the
   benchmark's two rounds among them) are not comparable with 0.4.0 ones on what bodies
   relate.
+- **C#: aliases of namespaces with no type, of generics as bases** (#11, 0.11.2). An
+  alias of a namespace of the sources that holds no type itself (`using AC = Acme;` where
+  only Acme.Core and Acme.Web.Api declare types, `using GA = global::Acme;`, `using ST =
+  global::System.Text;` beside the project's System.Text.Mine) is that namespace: names
+  through it were types outside the sources since 8015528 (0.10.0: unresolved), a base
+  `: AC.Core.Order` put the project's id in `externals`, and bodies drew nothing. A base
+  written as an alias of a generic type (`using SL = List<Order>;` then `class E : SL`)
+  is what `class E : List<Order>` is (E extends List, outside the sources, and depends on
+  Order); it drew `E extends Order`. A declared `global::Lib.Box<int>.Inner` beside a
+  nearer `Shop.Lib` is Lib's (it drew Shop.Lib.Box.Inner), and `global::Lib.Derived.Nested`,
+  a nested type of a base, is Lib.Base.Nested in declarations and bodies (a type outside
+  the sources, nothing drawn). `bench/declared.py` compares the name of an alias of a
+  generic type as that type, Roslyn's record of it. Review sets `cs29`, `cs30`; a test
+  checks that no review set's `ir.json` lists a type of the sources among `externals`.
 - **C#: a target after `global::`, and a body name after it** (#11, 0.11.1). An alias's
   target written from the global namespace (`using M = global::Lib.Sub;`, `using P =
   global::Lib.Order;`) is looked up there alone: it was taken for a namespace outside the

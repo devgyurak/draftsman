@@ -254,7 +254,11 @@ is that type. Aliases of aliases are followed.
   where an alias beside it in the same block is not seen; #11). After `global::`, a name
   is the global namespace's alone, in a body too (`new global::Shop.Order()` beside a
   nearer `App.Shop`) and in an alias's target (`using M = global::Lib.Sub;` beside a class
-  `Shop.Lib`); a type the file's project does not see (another
+  `Shop.Lib`), past a qualifier's type arguments (`global::Lib.Box<int>.Inner`) and into a
+  base's nested types (`global::Lib.Derived.Nested`, Lib.Base's). An alias's target is a
+  namespace of the sources also where it holds no type itself (`using AC = Acme;` beside
+  Acme.Core). A base written as an alias of a generic type is that type (`using SL =
+  List<Order>;` then `class E : SL`: E extends List and depends on Order); a type the file's project does not see (another
   project's `internal` one, an unreferenced project's) or one the arity written does not
   fit (`Repo<int>` beside a `Repo` around the code) is passed over, the lookup going on to
   a using's (bodies drew nothing there, now that type); below a package's namespace around
