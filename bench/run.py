@@ -8,6 +8,10 @@
 --version names a later round of the same set (results/raw/<set>-<version>/), run with
 the same configuration on an image whose plugin changed; --arms runs only those arms.
 --model and --effort replace tasks.yaml's for a series of its own (each run records them).
+--limit stops after that many new runs, so that two series can be run in turns (their
+runs then meet the same load on the host); --stop-after-failures stops after that many
+failed runs in a row (an exit code other than 0, or a result marked as an error). Each
+run records the host's load average when it started and ended (`host_load`).
 
 Each run starts a fresh container from the draftsman-bench image (bench/container),
 copies the pinned repository into the container's own filesystem, and runs
@@ -111,6 +115,21 @@ def mask(path: Path, secret: str) -> int:
     return text.count(secret)
 
 
+def failed(code: int, transcript: Path) -> bool:
+    """An exit code other than 0, or no result event, or one marked as an error."""
+    if code != 0:
+        return True
+    result = None
+    for line in open(transcript):
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if event.get('type') == 'result':
+            result = event
+    return result is None or bool(result.get('is_error')) or result.get('subtype') != 'success'
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('set', choices=['pilot', 'measured'])
@@ -119,6 +138,9 @@ def main() -> None:
     ap.add_argument('--arms', help='only these arms, e.g. B')
     ap.add_argument('--model', help="instead of tasks.yaml's model, for a series of its own")
     ap.add_argument('--effort', help="instead of tasks.yaml's effort")
+    ap.add_argument('--limit', type=int, help='stop after this many new runs')
+    ap.add_argument('--stop-after-failures', type=int, default=3,
+                    help='stop after this many failed runs in a row (default 3)')
     args = ap.parse_args()
 
     tasks = yaml.safe_load((BENCH / 'tasks.yaml').read_text())
@@ -144,12 +166,16 @@ def main() -> None:
     img = image()
     out_dir = BENCH / 'results' / 'raw' / (f'{args.set}-{args.version}' if args.version else args.set)
     out_dir.mkdir(parents=True, exist_ok=True)
+    done = failed_in_a_row = 0
     for n, run in enumerate(runs, 1):
         transcript = out_dir / f'{run["id"]}.jsonl'
         meta_file = out_dir / f'{run["id"]}.meta.json'
         if meta_file.exists():
             continue
+        if args.limit is not None and done >= args.limit:
+            break
         print(f'[{n}/{len(runs)}] {run["id"]}', flush=True)
+        load_start = os.getloadavg()[0]
         started = time.time()
         with open(transcript, 'w') as fh:
             proc = subprocess.run(command(tasks, run), stdin=subprocess.DEVNULL, stdout=fh,
@@ -161,8 +187,13 @@ def main() -> None:
                 'started': datetime.fromtimestamp(started, timezone.utc).isoformat(),
                 'wall_seconds': round(time.time() - started, 1), 'exit_code': proc.returncode,
                 'timed_out': proc.returncode == 124, 'init': init_event(transcript),
+                'host_load': [round(load_start, 2), round(os.getloadavg()[0], 2)],
                 'stderr_tail': stderr[-2000:]}
         meta_file.write_text(json.dumps(meta, indent=2) + '\n')
+        done += 1
+        failed_in_a_row = failed_in_a_row + 1 if failed(proc.returncode, transcript) else 0
+        if failed_in_a_row >= args.stop_after_failures:
+            raise SystemExit(f'{failed_in_a_row} runs failed in a row, the last {run["id"]}: stopped')
 
 
 if __name__ == '__main__':
