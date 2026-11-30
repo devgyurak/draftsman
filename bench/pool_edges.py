@@ -67,9 +67,18 @@ def main() -> None:
         if series and d.name != args.round and (d / 'final_edges.csv').exists()
         and (m := re.fullmatch(r'v(\d+)-.+', d.name)) and int(m.group(1)) <= int(n))
     # a series keeps what changed out of its ids, which the labeller reads (V3S-0001, the
-    # next series of round 3 V3S2-0001)
-    k = 1 + sum(name.startswith(f'v{n}-') for name in series_before)
-    prefix = 'E' if args.round == 'v1' else f'V{n}' + (f'S{k if k > 1 else ""}' if series else '') + '-'
+    # next series of round 3 V3S2-0001). Series pooled but not labelled yet count too, so
+    # that two series pooled before either is labelled differ (V3S3-, V3S4-); pooling a
+    # series again keeps the prefix it was given
+    labels_dir = rounds.labels(args.round)
+    blind = labels_dir / 'blind_edges.csv'
+    given = next((re.match(r'([A-Z0-9]+-)', r['edge_id']).group(1)
+                  for r in csv.DictReader(open(blind, newline=''))), None) if blind.exists() else None
+    pooled_series = sorted(d.name for d in rounds.labels('v1').iterdir()
+                    if series and d.name != args.round and re.fullmatch(rf'v{n}-.+', d.name)
+                    and (d / 'blind_edges.csv').exists())
+    k = 1 + len(pooled_series)
+    prefix = given or ('E' if args.round == 'v1' else f'V{n}' + (f'S{k if k > 1 else ""}' if series else '') + '-')
     carried = {}
     # v1, v2, ... before this round; the earliest keeps an edge, which later ones carried. A
     # series of its own on round N's configuration with something changed (v3-haiku: another
@@ -85,8 +94,10 @@ def main() -> None:
                                  'edge differently; settle which holds before pooling')
     labels = rounds.labels(args.round)
     labels.mkdir(parents=True, exist_ok=True)
+    # labels a labeller wrote (rows not carried over from an earlier round) are not lost
     if (labels / 'blind_edges.csv').exists() and any(
-            r['label_top'] for r in csv.DictReader(open(labels / 'blind_edges.csv', newline=''))):
+            r['label_top'] and not r.get('carried_from')
+            for r in csv.DictReader(open(labels / 'blind_edges.csv', newline=''))):
         raise SystemExit(f'{labels / "blind_edges.csv"} already holds labels; not overwritten')
     with open(labels / 'blind_edges.csv', 'w', newline='') as fh:
         w = csv.writer(fh)
