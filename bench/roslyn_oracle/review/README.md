@@ -43,6 +43,7 @@ names drawn or declared names agreed than the table gives.
 | `cs28` | 5 | 2 | `global::Shop.Order` in bodies beside a nearer namespace `App.Shop` (#11 case 68): receivers, `new`, `typeof`; `Shop.Status.Open` alone is App.Shop's. The extractor at 7c60e09: 1 body name drawn, the 4 after `global::` not |
 | `cs29` | 29 | 37 | a review's probe of `global::` after 0.11.1 beside a class `Shop.Lib` with the same members: aliases of `global::Lib`, `global::System` and `global::System.Text` (beside the project's `System.Text.Mine`), of a class and of generics (`using LO = global::Lib.Box<global::Lib.Order>;`, `using SL = ...List<global::Lib.Sub.Deep>;`), a global using's, in fields, bases and 33 bodies; `global::Lib.Box<int>.Inner` and `global::Lib.Derived.Nested`, a nested type of a base (#11, cases 69 to 72). The extractor at caa7f8b: 26 body names drawn; 28 agreed, 5 mismatches, 4 misses |
 | `cs30` | 6 | 18 | aliases of namespaces that hold no type themselves (`using AC = Acme;`, `using AW = Acme.Web;`, `global::Acme`, #11 case 69) in fields, bases and bodies, and aliases of `List<Acme.Core.Order>` and `Dictionary<string, Item>` as bases (case 70) beside `class H : List<Acme.Core.Order>`. The extractor at caa7f8b: 1 body name drawn; 4 agreed, 7 mismatches (`extends Acme.Core.Order` for `: SL`; bases through `AC` whose external ids were the project's), 7 misses |
+| `cs31` | 7 | 37 | aliases of `System`, `System.Collections` and `System.Collections.Generic` (`S.Exception`, `SC.Generic.List<Lib.Order>`, `SC.Mine.Bag` with the project's `System.Collections.Mine`), aliases of generics as bases of a class, an interface, a record (`: RB(V)`), a primary constructor's class and a struct, global usings' (`GL`, `GH`) beside a second base; `global::Lib.Box<Lib.Order>.Inner` and nested `global::` in type arguments beside a class `Shop.Lib`. The extractor at fa52d94: 7 body names drawn; 37 of 41 declared names agreed, 1 mismatch (a known limit below); `--pairs` counts the 7 bases' argument dependencies as relations with no record |
 
 ## Known limits
 
@@ -83,11 +84,18 @@ although Roslyn finds a type of the sources there:
 
 ## Known limits of declared relations (mismatches that stay)
 
-None. The name of an alias of a generic type (`Safe`, a global using's alias of
+- `cs31/P/Use.cs:51:77` `System.Collections.Generic.Dictionary<global::Lib.Order,
+  Lib.Order>` in `namespace Shop.Inner` beside a class `Shop.Lib` (#11, case 73, open): a
+  declaration that writes one name both with `global::` and without it reads both as the
+  global namespace's, `Lib.Order` (Roslyn: the second is `Shop.Lib.Order`). The type parser
+  drops `global::`, and the declaration's text is searched for the name written after it,
+  not at the name's own place. 0.10.0 drew the same
+
+The name of an alias of a generic type (`Safe`, a global using's alias of
 `Lib.Box<Lib.Order>`, in cs20; `Map` and `Vector`, aliases of a `Dictionary` and a `List`,
 in cs19 and cs21) was one until #11, case 70: Roslyn's record of such a name is the generic
 type alone, and bench/declared.py now compares the name as that type. The types its
 arguments name are drawn as for the generic written in place (a field's `List<Order>`
 associates with Order, a base's arguments are dependencies), and are not compared: Roslyn
 records them in the using, outside every type: `--pairs` counts those of a base as
-relations with no record (cs29: `D`, `F`; cs30: `E`, `G`, `I`).
+relations with no record (cs29: `D`, `F`; cs30: `E`, `G`, `I`; cs31: 7).
