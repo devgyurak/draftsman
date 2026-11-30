@@ -24,6 +24,10 @@ exists (pathlib's and os.path's) must reach the wrapped os.stat. Where one does 
 implementation in C, as os.path's on Windows from Python 3.12), the extraction is not
 kept, so nothing is reused rather than something stale.
 
+A file or directory added in a directory the extraction walked (a view.json or a
+diagram written inside the repository) makes the next call extract again: the diagram is
+right, only not reused.
+
 A hit loads the kept ir.json, the one the extraction wrote, so the output is the same.
 DRAFTSMAN_CACHE sets the directory (default: draftsman-cache-<uid> in the system's
 temporary directory); `off` turns reuse off. A directory that is not the user's, or
