@@ -383,3 +383,20 @@ def test_a_base_written_as_an_alias_of_a_generic_type(tmp_path):
     assert of("App.D") == {("extends", "Lib.Box"), ("dependency", "Lib.Order")}
     assert of("App.A") == {("association", "Acme.Core.Order")}
 
+
+def test_global_past_type_arguments_and_through_a_base(tmp_path):
+    # #11, case 71: `global::Lib.Box<int>.Inner` beside a nearer Shop.Lib is Lib's; case 72:
+    # `global::Lib.Derived.Nested`, a nested type of Derived's base, is Lib.Base.Nested
+    ir = extract_source(tmp_path, {"P/T.cs": (
+        "namespace Lib { public class Box<T> { public class Inner { } }\n"
+        "  public class Base { public class Nested { } } public class Derived : Base { } }\n"
+        "namespace Shop { public class Lib { public class Box<T> { public class Inner { } }\n"
+        "  public class Base { public class Nested { } } public class Derived : Base { } } }\n"),
+        "P/U.cs": (
+        "namespace Shop.Inner { public class A {\n"
+        "  public global::Lib.Box<int>.Inner F1; public global::Lib.Derived.Nested F2;\n"
+        "  public object B1() => new global::Lib.Derived.Nested();\n"
+        "  public object B2() => new global::Lib.Box<int>.Inner(); } }\n")})
+    rels = {(r.to, r.via) for r in ir.relations if r.from_ == "Shop.Inner.A"}
+    assert rels == {("Lib.Box.Inner", "F1"), ("Lib.Base.Nested", "F2"),
+                    ("Lib.Base.Nested", "B1"), ("Lib.Box.Inner", "B2")}

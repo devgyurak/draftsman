@@ -800,8 +800,8 @@ class Resolver:
         head, rest = head.strip(), rest.strip()
         if spec.rooted_prefix and name.startswith(spec.rooted_prefix):
             # `global::Shop.Order` in a body: the global namespace's alone, not App.Shop's
-            if rest in self.index:
-                return Resolution(PROJECT, rest)
+            if (found := self._rooted_type(rest, spec)) is not None:
+                return Resolution(PROJECT, found)
             first = rest.split(spec.separator, 1)[0]
             if any(n == first or n.startswith(first + spec.separator) for n in self.namespaces):
                 return Resolution(UNRESOLVED, hint=f"no type {rest} in the sources")
@@ -1220,13 +1220,31 @@ class Resolver:
         `global::Lib.Order`, LanguageSpec.rooted_prefix; the type parser drops the prefix):
         the project type of that id, else a type outside the sources; None where it is not
         written so."""
-        prefix = LANGUAGES[rtype.language].rooted_prefix
-        if not prefix or not text or not re.search(
-                rf"(?<![\w:]){re.escape(prefix)}\s*{re.escape(name)}(?![\w.])", text):
+        spec = LANGUAGES[rtype.language]
+        prefix = spec.rooted_prefix
+        # (also past a qualifier's type arguments: `global::Lib.Box<int>.Inner`)
+        if not prefix or not text or not any(re.search(
+                rf"(?<![\w:]){re.escape(prefix)}\s*{re.escape(name)}(?![\w.])", t)
+                for t in dict.fromkeys((text, _TEMPLATE_ARGS.sub("", text)))):
             return None
-        if name in self.index:
-            return Resolution(PROJECT, name)
+        if (found := self._rooted_type(name, spec)) is not None:
+            return Resolution(PROJECT, found)
         return Resolution(ALIAS, name) if name in self.aliases else Resolution(EXTERNAL, name)
+
+    def _rooted_type(self, name: str, spec) -> Optional[str]:
+        """The project type ``name`` written from the global namespace is: the type of that
+        id, or a nested type a base of a type of the sources declares
+        (`global::Lib.Derived.Nested`, Nested a member of Lib.Derived's base); None for
+        none."""
+        if name in self.index:
+            return name
+        sep = spec.separator
+        parts = name.split(sep)
+        for k in range(len(parts) - 1, 0, -1):
+            if (head := sep.join(parts[:k])) in self.index:
+                found = self._nested_path(head, sep.join(parts[k:]), sep, True, spec)
+                return found.target if found is not None and found.status == PROJECT else None
+        return None
 
     def member_named(self, rtype: RawType, name: str, before_dot: bool = False) -> bool:
         """Whether ``rtype``, a type around it or a base of either has a member (a field,
