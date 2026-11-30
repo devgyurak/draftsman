@@ -242,3 +242,22 @@ Changes to the prompt, the arms or the rubric after the pilot are listed here.
     spring-petclinic (declared 1.00 against 0.80), for a median cost of $0.006 against
     $0.108 per T2 run. Two runs per arm and class; B's time leaves out the grammar
     download that v3's included.
+- 2026-11-30, no runs (issue #6, hypotheses 1 and 2), on v3-haiku-0.4.1's transcripts and
+  on what Draftsman 0.11.2 draws:
+  - [`phases.py`](phases.py) splits each run's time, turns and tokens into phases by the
+    transcript's timestamps (its rules are at its head) and writes `phases_runs.csv` and
+    `phases_summary.csv` next to the series' scores; no turn is left unclassified. At T2,
+    B's extra time over A is all on Netty, and it is the tool's: B's model time there is
+    lower than A's (mean 20.0 s against 26.1 s), its tool time 13.6 s against 0.3 s, from
+    two or three extractions of the whole repository per run (5.4 to 12.2 s each in the
+    container). On jsoup and spring-petclinic B takes less time than A. Starting from a
+    sub-path costs one turn and a sub-second extraction (about 2.3 s and $0.0005 a run);
+    every Netty run of B drew again with fewer members, and four of the six extracted the
+    repository again to do so instead of passing the ir.json.
+  - [`recall_of.py`](recall_of.py) scores one diagram file against the denominators.
+    spring-petclinic drawn with 0.11.2's defaults is the same text as 0.4.1's arm B
+    answers (declared recall 1.00, with bodies 0.825); with `--body all` it adds 7 edges
+    and no type, and both recalls are 1.00. Two of the 7 edges are in none of the series'
+    labels (`VisitController` → `Pet`, labelled *body_only* in v2; `Vet` → `NamedEntity`,
+    in no round's), and javac resolves the name each is drawn from
+    (`VisitController.java:70`, `Vet.java:62`).
