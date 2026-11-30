@@ -17,6 +17,8 @@ def bash(cmd: str) -> dict:
 def test_shell_commands():
     assert phases.shell_phase("cd /home/bench/work 2>/dev/null && pwd; find / -name X.java") == "find_read"
     assert phases.shell_phase("cd src && F=a/B.java; wc -l $F") == "find_read"
+    assert phases.shell_phase('f=$(find codec -name A.java); cat $f') == "find_read"
+    assert phases.shell_phase('cd /w && R=$(pwd); grep -n X $R/a.java') == "find_read"
     assert phases.shell_phase("cat /tmp/report.txt | head -c 4000; grep -n X /tmp/report.txt") == "tmp"
     assert phases.shell_phase("mkdir -p /tmp/v") == "other"
 

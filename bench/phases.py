@@ -27,7 +27,8 @@ phase of its tool calls, the first rule that matches any of them, in this order:
   draw         the run's first draftsman call
   skill        the Skill tool, or reading a SKILL.md
   find_read    Read, Glob, Grep, or a shell command whose first command, past `cd`
-               and variable assignments, is one of READ_ONLY; a command that reads only files
+               and variable assignments (the command of `f=$(cmd ...)` counts), is one
+               of READ_ONLY; a command that reads only files
                under /tmp (draftsman's report or output) takes the phase of the run's
                last draftsman call instead
   answer       a turn with no tool call whose text holds a ```mermaid block
@@ -41,8 +42,10 @@ block repeats the count at the start of the stream), so it is estimated: thinkin
 the last `thinking_tokens` event before each thinking block, the rest at 0.48 tokens per
 character of text and tool input (measured on v3-haiku-0.4.1), then scaled so that a
 run's turns add up to the result's `outputTokens`. Cost per phase prices the tokens at
-the per-token prices fitted by least squares to every run's `modelUsage` and
-`total_cost_usd` (printed, with the largest residual).
+the per-token prices fitted by least squares to the `modelUsage` and `total_cost_usd`
+of every run that used one model (printed, with the largest residual); a run whose
+subagent ran on another model (arm C's explorer) is left out of the fit, and its turns
+are priced at the fitted prices, its subagent's cost left out.
 
 Summary. Times, turns and cost are medians over the runs of a group, a run without the
 phase counting 0 (`runs` says how many have it), and means, which add up to the mean
@@ -77,7 +80,10 @@ def _ts(s: str) -> float:
 def shell_phase(cmd: str) -> str:
     """find_read, tmp (reads only draftsman's files under /tmp) or other."""
     segments = [s.strip() for s in re.split(r'&&|\|\||[;|\n]', cmd) if s.strip()]
-    words = [s.split()[0] for s in segments if not s.startswith('cd ') and not re.fullmatch(r'\w+=\S*', s)]
+    # `f=$(find ...)` runs the command in the parentheses
+    segments = [re.sub(r'^\w+=\$\(\s*', '', s) for s in segments]
+    words = [re.split(r'[\s)]', s)[0] for s in segments if s and not s.startswith('cd ')
+             and not re.fullmatch(r'\w+=\S*', s)]
     first = words[0] if words else 'cd'
     if first not in READ_ONLY | {'cd'}:
         return 'other'
@@ -126,7 +132,10 @@ def split(path: Path) -> dict:
         except ValueError:
             continue
     result = next(e for _, e in reversed(events) if e.get('type') == 'result')
-    usage = next(iter(result['modelUsage'].values()))
+    # the main thread's model (a subagent may have run on another)
+    main = next((e['message'].get('model') for _, e in events if e.get('type') == 'assistant'
+                 and not e.get('parent_tool_use_id') and e['message'].get('model')), None)
+    usage = result['modelUsage'].get(main) or next(iter(result['modelUsage'].values()))
 
     turns: dict[str, dict] = {}          # message id -> turn
     order: list[str] = []
@@ -230,7 +239,7 @@ def main() -> None:
         r = split(meta_file.with_name(meta_file.name.replace('.meta.json', '.jsonl')))
         r['meta'] = meta
         runs.append(r)
-    prices, worst = fit_prices(runs)
+    prices, worst = fit_prices([r for r in runs if len(r['result']['modelUsage']) == 1])
     p_in, p_read, p_write, p_out = prices
 
     rows, others = [], []
