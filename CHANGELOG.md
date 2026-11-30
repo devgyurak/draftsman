@@ -7,6 +7,14 @@ Notes for anyone with `view.json` files written against a development build:
 - **0.3.0**: the entries below on nested types and annotations change the default
   focus diagram and the relations in `ir.json`; results measured with 0.2.0 (the
   benchmark's runs among them) are not comparable with 0.3.0 ones.
+- **0.12.0**: `draw.py`'s defaults change (#6, below): a focus diagram writes the focus's
+  members alone, not every class's, and a diagram without a focus draws the body
+  relations between its classes, which it left out. Diagrams drawn with 0.11.2 or before
+  are not comparable with 0.12.0 ones on the members of focus diagrams and on the body
+  relations of diagrams without a focus (a view or flag that sets `members` or `body`
+  draws as before). `ir.json` does not change: the 14 e2e repositories' are the same as
+  0.11.2's. Drawing again from the same sources reuses the extraction while nothing it
+  read has changed.
 - **0.11.2**: only C#'s aliases change (#11, cases 69-72, below): an alias of a
   namespace that holds no type itself, a base written as an alias of a generic type, and
   `global::` past type arguments and into a base's nested types. None of the 14 e2e
@@ -89,13 +97,12 @@ Notes for anyone with `view.json` files written against a development build:
   every class, and a view's `members` is applied as written. The HTML viewer and diagrams
   without a focus write every class's. The relations are the same; the T2 focus classes'
   Mermaid text is 5 to 53% of 0.11.2's (Netty 5 to 12%).
-- **An import path's suffix match is looked up once** (#6, after 0.11.2). The resolver
+- **An import path's suffix match is looked up once** (#6, 0.12.0). The resolver
   scanned every type or namespace for each unique-suffix match (Netty: some 26,000 scans
   of 174 paths, most of them the packages of library imports, `java.util` 3,931 times);
   each answer is now kept, as the pools do not change. Netty's resolution takes about 0.4 s less CPU; the 14 e2e repositories'
   `ir.json` are the same bytes.
-- **`draw.py` reuses an earlier call's extraction of the same sources** (#6, after
-  0.11.2). In the benchmark every Netty run of the Draftsman arm drew a second time with
+- **`draw.py` reuses an earlier call's extraction of the same sources** (#6, 0.12.0). In the benchmark every Netty run of the Draftsman arm drew a second time with
   fewer members, and four of the six passed the source path again instead of the
   `ir.json` the report names, so Netty was extracted twice (5 to 9 s each). An
   extraction is now kept with what it was made from: the extractor's code and grammar
