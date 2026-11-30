@@ -331,3 +331,37 @@ def test_a_grammar_the_language_pack_cannot_download_is_exit_2(tmp_path, monkeyp
     assert extract.main([str(tmp_path)]) == 2
     monkeypatch.undo()
     extractor._load.cache_clear()
+
+
+def test_a_focus_diagram_draws_the_focus_members_alone_by_default(tmp_path, shop_ir):
+    # every Netty run of the benchmark drew again with fewer members (#6, 0.12.0)
+    sys.path.insert(0, str(SCRIPTS))
+    from draftsman.scene import build_scene
+    from draftsman.view import View
+    focus = "com.shop.order.OrderService"
+    full = {t.id: t for t in shop_ir.types}
+
+    def members(view, whole=False):
+        return {t.id: len(t.members) for t in build_scene(shop_ir, View.from_dict(view), whole).types}
+
+    default = members({"focus": "OrderService", "hops": 1})
+    assert default[focus] == len(full[focus].members) > 0
+    others = [i for i in default if i != focus and full[i].members]
+    assert others and all(default[i] == 0 for i in others)
+    # one level for every class when asked for, a view's object as written
+    assert all(n == len(full[i].members) for i, n in members({"focus": "OrderService", "hops": 1,
+                                                               "members": "all"}).items())
+    assert members({"focus": "OrderService", "hops": 1, "members": {"*": "all"}}) == \
+        members({"focus": "OrderService", "hops": 1, "members": "all"})
+    # without a focus, and in the viewer, every class's
+    assert all(n == len(full[i].members) for i, n in members({}).items())
+    assert all(n == len(full[i].members) for i, n in members({"focus": "OrderService"}, True).items())
+    # the report says what the default left out
+    res = run("draw.py", SHOP, "--focus", "OrderService", "--hops", "1", "--work", tmp_path)
+    assert res.returncode == 0, res.stderr
+    assert "draftsman: members: the focus's only, by default (OrderService); those of the " \
+           f"other {len(others)} classes are left out (" in res.stderr
+    assert "+place(" in res.stdout
+    res = run("draw.py", tmp_path / "ir.json", "--focus", "OrderService", "--hops", "1",
+              "--members", "all")
+    assert "draftsman: members: all" in res.stderr

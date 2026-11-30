@@ -300,7 +300,8 @@ def build_scene(ir: IR, view: View, whole: bool = False) -> Scene:
 
     used_member_globs: set[int] = set()
     shown = [t for t in ir.types if t.id in visible]
-    detail = {t.id: view.member_detail(t) for t in shown}
+    # the viewer carries every class, whose members its reader opens one by one
+    detail = {t.id: view.member_detail(t, None if whole else focus) for t in shown}
     types = [replace(t, members=_filter_members(t, member_globs, detail[t.id], used_member_globs))
              for t in shown]
     for i, (tp, mp) in enumerate(member_globs):

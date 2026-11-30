@@ -13,7 +13,7 @@ unambiguous. A name that matches nothing in ir.json is an error.
 | `nested` | `"fold"` \| `"boxes"` | `"fold"` with `focus`, else `"boxes"` | nested types drawn inside their outer type, or as boxes of their own (see below) |
 | `relations` | list | all four | relation kinds to draw *and* to traverse for focus: `extends`, `implements`, `association`, `dependency` |
 | `hidden` | list of patterns | `[]` | types or members to leave out (see below) |
-| `members` | `"all"` \| `"public"` \| `"none"`, or `{type glob: level}` | `"all"` | member detail (see below); enum constants always shown unless `"none"` |
+| `members` | `"all"` \| `"public"` \| `"none"`, or `{type glob: level}` | the focus's `"all"`, the others' `"none"` with `focus` (not in the HTML viewer), else `"all"` | member detail (see below); enum constants always shown unless `"none"` |
 | `externals` | bool | `false` | draw external supertypes (e.g. `CrudRepository`) as `<<external>>` boxes |
 | `annotations` | bool | `true` | draw the dependencies annotations create (`via` `@Name`, see below) |
 | `body` | `"focus"` \| `"all"` \| `"none"` | `"focus"` with `focus` or `"output": "html"`, else `"none"` | draw the dependencies names in bodies create (`evidence` `"body"`, see below) |
@@ -100,7 +100,10 @@ most connected types are counted.
 
 ## members
 
-A single level applies to every class. An object sets it per class: keys are type
+Without `members`, a focus diagram writes the focus's members and leaves the other
+classes' out (the report's `members:` line names them); the HTML viewer and a diagram
+without a focus write every class's. A single level applies to every class. An object
+sets it per class: keys are type
 globs matched like `hidden` (id, simple name or display name), `"*"` is every class,
 and when several keys match, the **last** one wins — so put `"*"` first.
 

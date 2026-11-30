@@ -74,6 +74,14 @@ Notes for anyone with `view.json` files written against a development build:
   focus diagram draws those that touch the focus; results measured with 0.3.0 (the
   benchmark's two rounds among them) are not comparable with 0.4.0 ones on what bodies
   relate.
+- **A focus diagram draws the focus's members alone** (#6, 0.12.0). Every Netty run of
+  the benchmark's Draftsman arm drew a second time to cut the members down, by hand, after
+  a first output of 15 to 45 thousand characters. With no `members` set, a focus diagram
+  now writes the focus's members and only the names of the other classes (the report's
+  `members:` line names those left out); `--members all|public|none` sets one level for
+  every class, and a view's `members` is applied as written. The HTML viewer and diagrams
+  without a focus write every class's. The relations are the same; the T2 focus classes'
+  Mermaid text is 5 to 53% of 0.11.2's (Netty 5 to 12%).
 - **An import path's suffix match is looked up once** (#6, after 0.11.2). The resolver
   scanned every type or namespace for each unique-suffix match (Netty: some 26,000 scans
   of 174 paths, most of them the packages of library imports, `java.util` 3,931 times);

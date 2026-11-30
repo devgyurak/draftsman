@@ -67,8 +67,9 @@ class View:
     highlights: list[Highlight] = field(default_factory=list)
     notes: list[Note] = field(default_factory=list)
     inferred_edges: list[InferredEdge] = field(default_factory=list)
-    # one level for every type, or {type glob: level} where later keys win
-    members: Union[str, dict[str, str]] = "all"
+    # one level for every type, or {type glob: level} where later keys win; None: the
+    # focus's members alone in a focus diagram (member_detail), every type's otherwise
+    members: Union[str, dict[str, str], None] = None
     relations: list[str] = field(default_factory=lambda: list(RELATION_KINDS))
     externals: bool = False
     direction: Optional[str] = None
@@ -135,7 +136,7 @@ class View:
             notes=[Note(n["target"], n["text"]) for n in items("notes", ("target", "text"))],
             inferred_edges=[InferredEdge(e["from"], e["to"], e["kind"], e["rationale"])
                             for e in items("inferred_edges", ("from", "to", "kind", "rationale"))],
-            members=d.get("members", "all"),
+            members=d.get("members"),
             relations=list(d.get("relations", RELATION_KINDS)),
             externals=bool(d.get("externals", False)),
             direction=d.get("direction"),
@@ -153,7 +154,7 @@ class View:
             if bad:
                 raise ViewError(f"members: each value must be one of {MEMBER_DETAIL}, "
                                 f"got {bad}")
-        elif v.members not in MEMBER_DETAIL:
+        elif v.members is not None and v.members not in MEMBER_DETAIL:
             raise ViewError(f"members must be one of {MEMBER_DETAIL} "
                             "or an object of {type glob: level}")
         if v.output not in OUTPUTS:
@@ -175,8 +176,13 @@ class View:
         return v
 
 
-    def member_detail(self, t: Type) -> str:
-        """The member level for one type: the last matching key of a members object."""
+    def member_detail(self, t: Type, focus: Optional[str] = None) -> str:
+        """The member level for one type: the last matching key of a members object; with
+        no members set, "all" for the focus and "none" for the other types of a focus
+        diagram (``focus``: its id), "all" in a diagram without one and in the viewer
+        (which gets None)."""
+        if self.members is None:
+            return "all" if focus is None or t.id == focus else "none"
         if isinstance(self.members, str):
             return self.members
         level = "all"

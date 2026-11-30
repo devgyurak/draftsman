@@ -32,16 +32,15 @@ python3 scripts/draw.py <path> [--focus Type] [--hops 1|2] [--format mermaid|svg
 ```
 
 stdout is the Mermaid text (svg/html: the report names the file); stderr is the report:
-the repository's size, the scope drawn, what one more hop would add, what was hidden, the
-unresolved references, the Mermaid check, and the `ir.json` to pass instead of `<path>`
-when you draw again.
+the repository's size, the scope, what one more hop would add, what was hidden, the
+unresolved references, the Mermaid check, and the `ir.json` to draw again from.
 
 - Test directories are excluded; `--tests` keeps them. `--exclude GLOB` for generated code
   (`'**/Migrations/**'`, `'**/*.spec.ts'`, `'third_party/**'`), `--lang` in mixed
   repositories (a Kotlin app with Java tests).
-- `--members all|public|none`, `--hide GLOB` (types `'*Dto'`, members `'*#get*'`,
-  `'*#toString'`), `--relations extends,implements,association`, `-o FILE` for a file the
-  user asked for.
+- `--members all|public|none` (default: the focus's alone), `--hide GLOB` (types `'*Dto'`,
+  members `'*#get*'`, `'*#toString'`), `--relations extends,implements,association`,
+  `-o FILE` for a file the user asked for.
 - Focus diagrams draw classes the focus's bodies name, or whose bodies name it; `--body
   none` drops them.
 - Exit 2: a missing dependency; the message gives the install command
@@ -84,7 +83,6 @@ passed with `--view` (flags override its keys):
 ```json
 {
   "title": "Order placement", "focus": "OrderService", "hops": 1,
-  "members": {"*": "none", "OrderService": "all"},
   "hidden": ["*#get*", "com.shop.dto.*"],
   "groups": [{"name": "Payment", "members": ["PaymentGateway", "StripeGateway"]}],
   "notes": [{"target": "PaymentGateway", "text": "Single implementation"}],

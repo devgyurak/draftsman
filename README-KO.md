@@ -131,9 +131,9 @@ $draftsman:draftsman                # Codex(플러그인). 스킬만 설치했�
 }
 ```
 
-멤버 표시는 클래스마다 다르게 줄 수 있습니다. `"members": {"*": "none", "OrderService": "all"}`는
-포커스 클래스만 멤버까지 그리고 주변은 이름만 그립니다. `--members all|public|none`은 한 번의 렌더에서
-뷰 설정을 덮어씁니다.
+포커스 그림은 포커스 클래스만 멤버까지 그리고 주변은 이름만 그립니다. 멤버 표시는 클래스마다 다르게
+줄 수도 있고(`"members": {"*": "public", "Order": "all"}`), `--members all|public|none`은 한 번의
+렌더에서 모든 클래스에 한 수준을 줍니다.
 
 ### 스크립트만 쓰기
 

@@ -373,8 +373,18 @@ class Report:
             self.line("hidden types: " + ", ".join(f"{p} ({n})" for p, n in hits.items()))
         if member_globs:
             self.line("hidden members: " + ", ".join(f"{t}#{m}" for t, m in member_globs))
-        members = v.members if isinstance(v.members, str) else json.dumps(v.members)
-        self.line(f"members: {members}")
+        if v.members is None and self.scene.focus and v.output != "html":
+            # the scene's types carry the members drawn; the IR's, those there are
+            others = [t.id for t in self.scene.types if t.id != self.scene.focus
+                      and self.types[t.id].members]
+            self.line(f"members: the focus's only, by default ({self.name(self.scene.focus)}); "
+                      + (f"those of the other {len(others)} classes are left out "
+                         f"({self.names(others, 8)})" if others else "the other classes have none")
+                      + "; --members all|public|none sets one level for every class")
+        else:
+            members = v.members if isinstance(v.members, str) else \
+                "all" if v.members is None else json.dumps(v.members)
+            self.line(f"members: {members}")
 
     def drawn(self) -> None:
         s = self.scene

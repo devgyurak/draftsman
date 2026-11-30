@@ -142,9 +142,9 @@ A view selects and annotates; every key is optional
 }
 ```
 
-Member detail can differ per class — `"members": {"*": "none", "OrderService": "all"}`
-draws the focus in full and only names around it; `--members all|public|none` overrides the
-view for one render.
+A focus diagram draws the focus's members and only the names around it; member detail
+can also differ per class (`"members": {"*": "public", "Order": "all"}`), and
+`--members all|public|none` sets one level for every class in one render.
 
 ### The scripts on their own
 
