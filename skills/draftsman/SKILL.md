@@ -41,8 +41,8 @@ unresolved references, the Mermaid check, and the `ir.json` to draw again from.
 - `--members all|public|none` (default: the focus's alone), `--hide GLOB` (types `'*Dto'`,
   members `'*#get*'`, `'*#toString'`), `--relations extends,implements,association`,
   `-o FILE` for a file the user asked for.
-- Focus diagrams draw classes the focus's bodies name, or whose bodies name it; `--body
-  none` drops them.
+- Focus diagrams draw classes the focus's bodies name, or whose bodies name it (no
+  focus: all); `--body none` drops them.
 - Exit 2: a missing dependency; the message gives the install command
   (`references/setup.md` covers uv, sandboxes and Node). Never fall back to drawing by hand.
 - Exit 3: more than `--max-types` (30) types; the report lists the options, with counts.

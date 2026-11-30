@@ -292,9 +292,10 @@ def test_a_body_relation_of_the_focus_draws_its_other_end_and_no_further(tmp_pat
         ("K", "G", "dependency", "body"), ("U", "F", "dependency", "body")]
     assert _drawn(ir, focus="F", hops=2, body="none") == (
         ["F", "K"], [("K", "F", "association", "")])
-    # without a focus, none unless asked for
-    assert all(e == "" for *_, e in _drawn(ir)[1])
-    assert ("F", "G", "dependency", "body") in _drawn(ir, body="all")[1]
+    # without a focus, every one between the drawn types unless left out (#6, 0.12.0)
+    assert _drawn(ir)[1] == _drawn(ir, body="all")[1]
+    assert ("F", "G", "dependency", "body") in _drawn(ir)[1]
+    assert all(e == "" for *_, e in _drawn(ir, body="none")[1])
 
 
 def test_a_pair_keeps_its_signature_or_annotation_arrow_over_a_body_one(tmp_path):

@@ -74,6 +74,13 @@ Notes for anyone with `view.json` files written against a development build:
   focus diagram draws those that touch the focus; results measured with 0.3.0 (the
   benchmark's two rounds among them) are not comparable with 0.4.0 ones on what bodies
   relate.
+- **A diagram without a focus draws its classes' body relations** (#6, 0.12.0). With no
+  `body` set, a diagram without a focus now draws the dependencies read from names in
+  bodies between every two classes it draws (`"body": "all"`; it was `"none"`); a focus
+  diagram keeps those touching the focus, and the HTML viewer its own. They bring in no
+  class. On spring-petclinic, the benchmark's T1, 7 relations are added to 33, and the
+  recall of relations with bodies goes from 0.825 to 1.00; the 13 other e2e repositories
+  have more than 80 classes, which a diagram without a focus does not draw.
 - **A focus diagram draws the focus's members alone** (#6, 0.12.0). Every Netty run of
   the benchmark's Draftsman arm drew a second time to cut the members down, by hand, after
   a first output of 15 to 45 thousand characters. With no `members` set, a focus diagram
